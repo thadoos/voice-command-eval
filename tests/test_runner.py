@@ -1,97 +1,127 @@
+import itertools
+
 import pytest
 
 from vce.adapters import CallResult
 from vce.cases import Case
 from vce.models import ModelConfig
 from vce.prompt import Parsed
-from vce.runner import read_records, run_model
+from vce.records import read_records
+from vce.runner import pending_calls, run_calls, setup_for
 
 MODEL = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
+INFO = {"model_digest": "d1", "server_version": "1.0", "context_length": 4096}
 
 
 def result(error=None):
     parsed = None if error else Parsed(route="command", target="t_settings")
-    return CallResult(raw_output=None, reasoning=None, parsed=parsed, valid=error is None, latency_ms=5,
-                      tokens_in=1, tokens_out=1, finish_reason="stop", logprobs_raw=None, error=error)
+    return CallResult(parsed=parsed, valid=error is None, latency_ms=5, error=error)
 
 
 @pytest.fixture
-def go(tmp_path, case_dict):
-    cases = [Case(**case_dict()), Case(**case_dict(id="x2"))]
+def lab(tmp_path, case_dict):
+    numbers = itertools.count(1)
 
-    def run(outcome=result, model=MODEL, **over):
-        calls = []
+    class Lab:
+        dir = tmp_path
+        cases = [Case(**case_dict()), Case(**case_dict(id="x2"))]
 
-        def call(client, model, system, case, *args, **kwargs):
-            calls.append(case.id)
-            return outcome()
+        def run(self, outcome=result, *, cases=None, model=MODEL, repeats=1, fresh=False, blocked=None,
+                run_id=None, temperature=0.0, hardware="test", info=INFO):
+            setup = setup_for(model, condition="whole_page", temperature=temperature,
+                              prompt_version="route_v1", hardware=hardware, info=info)
+            pending = pending_calls(cases or self.cases, setup, tmp_path, repeats, fresh)
+            calls = []
 
-        kwargs = dict(run_id="r", runs_dir=tmp_path, condition="whole_page", repeats=2, temperature=0.0,
-                      prompt_version="route_v1", hardware="test", info={}, call=call) | over
-        return run_model(model, None, cases, **kwargs), calls
+            def call(client, model, system, case, *args, **kwargs):
+                calls.append(case.id)
+                return outcome()
 
-    return run
+            path = run_calls(model, None, pending, setup=setup, run_id=run_id or f"r{next(numbers)}",
+                             runs_dir=tmp_path, prompt_version="route_v1", info=info, blocked=blocked, call=call)
+            return path, calls
+
+    return Lab()
 
 
-def test_one_record_per_case_and_repeat(go):
-    path, calls = go()
+def test_one_record_per_case_and_repeat(lab):
+    path, calls = lab.run(repeats=2)
     records = read_records(path)
-    assert path.name == "r_m.jsonl" and len(records) == 4 and len(calls) == 4
+    assert path.name == "r1_m.jsonl" and len(records) == 4 and len(calls) == 4
     assert records[0]["parsed"]["target"] == "t_settings" and records[0]["hardware"] == "test"
 
 
-def test_resume_skips_completed(go):
-    go()
-    _, calls = go()
+def test_second_run_calls_nothing_and_writes_nothing(lab):
+    lab.run()
+    path, calls = lab.run()
+    assert path is None and calls == [] and len(list(lab.dir.glob("*.jsonl"))) == 1
+
+
+def test_only_new_or_edited_cases_are_called(lab, case_dict):
+    lab.run()
+    edited = Case(**case_dict(utterance="open the settings"))
+    added = Case(**case_dict(id="x3"))
+    _, calls = lab.run(cases=[edited, lab.cases[1], added])
+    assert calls == ["x1", "x3"]
+
+
+def test_more_repeats_call_only_the_new_ones(lab):
+    lab.run()
+    path, calls = lab.run(repeats=3)
+    assert len(calls) == 4 and {r["repeat"] for r in read_records(path)} == {1, 2}
+
+
+def test_failed_calls_are_retried(lab):
+    lab.run(lambda: result(error="down"))
+    _, calls = lab.run()
+    assert calls == ["x1", "x2"]
+
+
+@pytest.mark.parametrize("change", [
+    {"temperature": 0.7},
+    {"hardware": "desktop"},
+    {"model": MODEL.model_copy(update={"extra_body": {"reasoning_effort": "high"}})},
+    {"info": INFO | {"model_digest": "d2"}},
+    {"info": INFO | {"server_version": "2.0"}},
+])
+def test_a_different_setup_calls_everything(lab, change):
+    lab.run()
+    _, calls = lab.run(**change)
+    assert calls == ["x1", "x2"]
+
+
+def test_context_length_alone_does_not_rerun(lab):
+    lab.run()
+    _, calls = lab.run(info=INFO | {"context_length": 8192})
     assert calls == []
 
 
-def test_resume_retries_errors(go):
-    go(lambda: result(error="down"))
-    path, calls = go()
-    assert len(calls) == 4 and len(read_records(path)) == 8
+def test_fresh_calls_everything(lab):
+    lab.run()
+    _, calls = lab.run(fresh=True)
+    assert calls == ["x1", "x2"]
 
 
-def test_resume_survives_half_written_line(go):
-    path, _ = go()
-    lines = path.read_text(encoding="utf-8").splitlines()
-    path.write_text("\n".join(lines[:3]) + '\n{"run_id": "r", "case', encoding="utf-8")
-    _, calls = go()
-    assert len(calls) == 1 and len(read_records(path)) == 4
-
-
-def test_resume_refuses_changed_settings(go):
-    go()
-    with pytest.raises(ValueError, match="temperature"):
-        go(temperature=0.7)
-
-
-def test_resume_refuses_changed_model_settings(go):
-    go()
-    with pytest.raises(ValueError, match="model_settings"):
-        go(model=MODEL.model_copy(update={"extra_body": {"reasoning_effort": "high"}}))
-
-
-def test_resume_refuses_another_machine(go):
-    go()
-    with pytest.raises(ValueError, match="hardware"):
-        go(hardware="desktop")
-
-
-def test_resume_survives_line_cut_inside_a_character(go):
-    path, _ = go()
+def test_half_written_line_does_not_hide_good_records(lab):
+    path, _ = lab.run()
     with path.open("ab") as file:
         file.write(b'{"raw_output": "\xe2')
-    _, calls = go()
-    assert calls == [] and len(read_records(path)) == 4
+    _, calls = lab.run()
+    assert calls == [] and len(read_records(path)) == 2
 
 
-def test_blocked_case_is_logged_without_calling(go):
-    path, calls = go(blocked={"x1": "prompt does not fit"})
-    errors = [r["error"] for r in read_records(path) if r["case_id"] == "x1"]
-    assert calls == ["x2", "x2"] and errors == ["prompt does not fit"] * 2
+def test_never_appends_to_an_existing_log(lab):
+    lab.run(run_id="same")
+    with pytest.raises(FileExistsError):
+        lab.run(run_id="same", fresh=True)
 
 
-def test_server_context_length_is_recorded(go):
-    path, _ = go(info={"context_length": 8192})
+def test_blocked_case_is_logged_without_calling(lab):
+    path, calls = lab.run(blocked={"x1": "prompt does not fit"})
+    errors = {r["case_id"]: r["error"] for r in read_records(path)}
+    assert calls == ["x2"] and errors == {"x1": "prompt does not fit", "x2": None}
+
+
+def test_server_context_length_is_recorded(lab):
+    path, _ = lab.run(info=INFO | {"context_length": 8192})
     assert read_records(path)[0]["context_length"] == 8192

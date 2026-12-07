@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 from vce.cases import load_cases
-from vce.runner import read_records
+from vce.records import read_all
 from vce.scoring import score
 
 ROOT = Path(__file__).resolve().parent
@@ -17,7 +17,7 @@ def main() -> None:
     args = parser.parse_args()
 
     paths = args.runs or sorted((ROOT / "runs").glob("*.jsonl"))
-    records = [record for path in paths for record in read_records(path)]
+    records = read_all(paths)
     if not records:
         parser.error("no run records found")
     cases = load_cases(args.cases, ROOT / "cases" / "host_commands.json")
