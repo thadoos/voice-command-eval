@@ -4,7 +4,7 @@ from pathlib import Path
 
 from vce.cases import load_cases
 from vce.records import read_all
-from vce.scoring import score
+from vce.scoring import labels, score
 
 ROOT = Path(__file__).resolve().parent
 
@@ -32,8 +32,7 @@ def main() -> None:
         table.to_csv(args.out / f"{name}.csv", index=False, encoding="utf-8")
 
     shown = summary.astype(object).T
-    shown.columns = summary["model_key"]
-    shown.columns.name = None
+    shown.columns = labels(summary)
     print(shown.to_string())
     print(f"\ntables written to {args.out}")
 

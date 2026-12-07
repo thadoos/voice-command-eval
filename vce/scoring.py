@@ -1,18 +1,21 @@
 """Judge run records against the cases. Reads logs only and never calls a model."""
+import hashlib
 from collections import defaultdict
+from dataclasses import dataclass
 
 import pandas as pd
 
 from vce.cases import SPECIAL_TARGETS, Case, Expected, expected_for, input_hash
+from vce.records import setup_of
 
-GROUP = ("run_id", "model_key", "context_condition")
+GROUP = ("setup", "model_key", "context_condition")
 SUMMARY_COLUMNS = [
     *GROUP, "temperature", "prompt_version", "hardware", "scored", "errors", "stale", "missing",
     "accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
     "stability", "latency_p50_ms", "latency_p95_ms",
 ]
 BREAKDOWN_COLUMNS = [*GROUP, "dimension", "value", "accuracy"]
-FAILURE_COLUMNS = [*GROUP, "case_id", "repeat", "utterance", "expected", "got", "raw_output"]
+FAILURE_COLUMNS = [*GROUP, "run_id", "case_id", "repeat", "utterance", "expected", "got", "raw_output"]
 
 
 def _share(flags) -> str:
@@ -40,23 +43,73 @@ def _kind(expected: Expected) -> str:
     return "browser" if all(t.startswith("h_") for t in real) else "page"
 
 
-def _select(records: list[dict], cases: dict[str, Case], condition: str):
-    """The records to score, plus counts of (case, repeat) lost to errors and of stale records."""
-    latest, errored, stale = {}, set(), 0
+def tone(answer: tuple[str, str] | None, expected: Expected) -> str:
+    """How an answer matters to the person: right, wrong but harmless, or a wrong action."""
+    if _is_correct(answer, expected):
+        return "right"
+    would_run = answer is not None and answer[0] == "command" and answer[1] not in SPECIAL_TARGETS
+    return "wrong_action" if would_run else "nothing_run"
+
+
+@dataclass
+class Group:
+    """The records to score for one setup."""
+
+    id: str
+    first: dict
+    rows: list[tuple[dict, Case, Expected]]
+    failed: set[tuple[str, int]]
+    stale: int
+
+
+def select(records: list[dict], cases: list[Case]) -> list[Group]:
+    """Per setup, the latest successful record of every (case, repeat)."""
+    by_id = {case.id: case for case in cases}
+    setups = defaultdict(list)
     for record in records:
-        case = cases.get(record["case_id"])
-        if case is None:
-            continue
-        recorded = record.get("input_hash")
-        if recorded and recorded != input_hash(case, condition):
-            stale += 1
-            continue
-        slot = (record["case_id"], record["repeat"])
-        if record["error"] is None:
-            latest[slot] = record
-        else:
-            errored.add(slot)
-    return list(latest.values()), len(errored - set(latest)), stale
+        setups[setup_of(record)].append(record)
+
+    groups = []
+    for key, members in setups.items():
+        condition = members[0]["context_condition"]
+        latest, errored, stale = {}, set(), set()
+        for record in sorted(members, key=lambda r: r.get("started_at") or ""):
+            case = by_id.get(record["case_id"])
+            if case is None:
+                continue
+            slot = (record["case_id"], record["repeat"])
+            recorded = record.get("input_hash")
+            if recorded and recorded != input_hash(case, condition):
+                stale.add(slot)
+            elif record["error"] is None:
+                latest[slot] = record
+            else:
+                errored.add(slot)
+        rows = [(latest[slot], by_id[slot[0]], expected_for(by_id[slot[0]], condition)) for slot in sorted(latest)]
+        failed = errored - set(latest)
+        groups.append(Group(
+            id=hashlib.sha256(key.encode("utf-8")).hexdigest()[:8],
+            first=members[0],
+            rows=rows,
+            failed=failed,
+            stale=len(stale - set(latest) - failed),
+        ))
+    return groups
+
+
+def labels(summary: pd.DataFrame) -> list[str]:
+    """A short name per setup: the model, plus whatever tells its setups apart."""
+    names = []
+    for _, row in summary.iterrows():
+        same_model = summary[summary["model_key"] == row["model_key"]]
+        parts = [row["model_key"]]
+        for column, text in (("context_condition", "{}"), ("temperature", "temp {}"),
+                             ("prompt_version", "{}"), ("hardware", "{}")):
+            if same_model[column].nunique(dropna=False) > 1:
+                parts.append(text.format(row[column]))
+        names.append(", ".join(parts))
+    return [f"{name}, {setup}" if names.count(name) > 1 else name
+            for name, setup in zip(names, summary["setup"])]
 
 
 def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
@@ -101,26 +154,19 @@ def _breakdown(rows: list[tuple[dict, Case, Expected]]) -> list[dict]:
 
 
 def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Summary, breakdown and failure tables, one block per run, model and context condition."""
-    by_id = {case.id: case for case in cases}
-    groups = defaultdict(list)
-    for record in records:
-        groups[tuple(record[key] for key in GROUP)].append(record)
-
+    """Summary, breakdown and failure tables, one block per setup."""
+    case_ids = {case.id for case in cases}
     summary, breakdown, failures = [], [], []
-    for group, group_records in groups.items():
-        head = dict(zip(GROUP, group))
-        condition = head["context_condition"]
-        chosen, errors, stale = _select(group_records, by_id, condition)
-        rows = [(r, by_id[r["case_id"]], expected_for(by_id[r["case_id"]], condition)) for r in chosen]
-
+    for group in select(records, cases):
+        head = {"setup": group.id} | {key: group.first[key] for key in GROUP[1:]}
+        rows = group.rows
         summary.append(head | {
-            key: group_records[0].get(key) for key in ("temperature", "prompt_version", "hardware")
+            key: group.first.get(key) for key in ("temperature", "prompt_version", "hardware")
         } | {
             "scored": len(rows),
-            "errors": errors,
-            "stale": stale,
-            "missing": len(set(by_id) - {r["case_id"] for r in chosen}),
+            "errors": len(group.failed),
+            "stale": group.stale,
+            "missing": len(case_ids - {case.id for _, case, _ in rows}),
         } | _summarise(rows))
         breakdown += [head | row for row in _breakdown(rows)]
 
@@ -130,6 +176,7 @@ def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.Data
                 continue
             wanted = "|".join(sorted(expected.accepted()))
             failures.append(head | {
+                "run_id": record.get("run_id"),
                 "case_id": case.id,
                 "repeat": record["repeat"],
                 "utterance": case.utterance,

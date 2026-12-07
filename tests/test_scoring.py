@@ -1,7 +1,7 @@
 import pytest
 
-from vce.cases import Case
-from vce.scoring import score
+from vce.cases import Case, Expected, input_hash
+from vce.scoring import labels, score, tone
 
 
 @pytest.fixture
@@ -51,3 +51,43 @@ def test_stability(cases):
     run = [record("k1", "command", "t_a"), record("k1", "command", "t_a", repeat=1),
            record("k2", "other", "none"), record("k2", "command", "t_a", repeat=1)]
     assert score(run, cases)[0].iloc[0]["stability"] == "1/2 (50.0%)"
+
+
+def test_two_runs_of_one_setup_give_one_row(cases):
+    run = [record("k1", "command", "t_a"), record("k2", "other", "none", run_id="r2")]
+    summary = score(run, cases)[0]
+    assert len(summary) == 1 and summary.iloc[0]["scored"] == 2
+
+
+def test_superseded_stale_record_is_not_counted(cases):
+    current = input_hash(cases[0], "whole_page")
+    run = [record("k1", "command", "t_a", input_hash="old"),
+           record("k1", "command", "t_a", input_hash=current, run_id="r2")]
+    row = score(run, cases)[0].iloc[0]
+    assert (row["stale"], row["scored"]) == (0, 1)
+
+
+def test_different_setups_get_distinct_labels(cases):
+    run = [record("k1", "command", "t_a", model_digest="d1"), record("k1", "command", "t_a", model_digest="d2")]
+    summary = score(run, cases)[0]
+    assert len(summary) == 2 and len(set(labels(summary))) == 2
+
+
+def test_labels_name_what_differs(cases):
+    run = [record("k1", "command", "t_a"), record("k1", "command", "t_a", hardware="desktop"),
+           record("k1", "command", "t_a", model_key="n")]
+    assert labels(score(run, cases)[0]) == ["m, h", "m, desktop", "n"]
+
+
+@pytest.mark.parametrize("answer,expected,wanted", [
+    (("command", "t_a"), ("command", "t_a"), "right"),
+    (("other", "none"), ("command", "t_a"), "nothing_run"),
+    (("command", "none"), ("command", "t_a"), "nothing_run"),
+    (("command", "ambiguous"), ("command", "t_a"), "nothing_run"),
+    (None, ("command", "t_a"), "nothing_run"),
+    (("other", "t_a"), ("command", "t_b"), "nothing_run"),
+    (("command", "t_a"), ("command", "t_b"), "wrong_action"),
+    (("command", "t_a"), ("other", "none"), "wrong_action"),
+])
+def test_tone(answer, expected, wanted):
+    assert tone(answer, Expected(route=expected[0], target=expected[1])) == wanted
