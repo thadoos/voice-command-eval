@@ -144,10 +144,13 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
             "id": case.id,
             "utterance": case.utterance,
             "screen": case.screen_type,
+            "screenId": case.screen,
             "tags": case.tags,
             "review": case.review,
             "noise": case.noise,
             "expected": _expected_words(case.expected, case),
+            "overrides": [{"condition": condition} | _expected_words(expected, case)
+                          for condition, expected in case.expected_by_condition.items()],
             "targets": [{"id": t.id, "name": t.name, "context": t.context, "inViewport": t.in_viewport,
                          "expected": t.id in case.expected.accepted()} for t in case.targets],
             "results": results[case.id],

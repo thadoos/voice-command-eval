@@ -7,7 +7,10 @@ const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const families = unique(data.setups.map((setup) => setup.family)).sort(natural);
 const versionsOf = (family) => unique(data.setups.filter((setup) => setup.family === family).map((setup) => setup.version)).sort(natural);
 // A row is everything about a setup except its mode.
-const rowKey = (setup) => JSON.stringify([setup.model, setup.hardware, setup.prompt, setup.temperature]);
+const rowKey = (setup) => JSON.stringify([setup.model, setup.hardware, setup.temperature]);
+// With results from several prompts, only the newest is shown unless another is chosen. "" means all.
+const prompts = unique(data.setups.map((setup) => setup.prompt).filter(Boolean)).sort(natural);
+const newestPrompt = prompts.length > 1 ? prompts[prompts.length - 1] : "";
 const MODE_ORDER = ["viewport_only", "whole_page", "flagged"];
 const modeRank = (mode) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
 const modes = unique(data.setups.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
@@ -25,7 +28,7 @@ const SORTS = {
 };
 // picked: row keys to show, none meaning all. modes: likewise. boxes: each wide table's [left, top] scroll.
 // machine and context: Compare's choices, null meaning the default.
-const state = { view: "compare", filter: "all", tag: "", sort: "model",picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
+const state = { view: data.setups.length ? "compare" : "results", prompt: newestPrompt, filter: "all", tag: "", sort: "model", picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
   scroll: 0, boxes: {}, full: false, pageScroll: 0,
   machine: null, context: null, column: "accuracy", descending: true, measure: "accuracy", grouping: "tag" };
 
@@ -71,7 +74,8 @@ function el(name, props, ...children) {
 const onCompare = () => state.view === "compare" && !location.hash.startsWith("#case/");
 const inModes = (setup) => onCompare() || !state.modes.size || state.modes.has(setup.condition);
 const isPicked = (setup) => !state.picked.size || state.picked.has(rowKey(setup));
-const shownSetups = () => data.setups.filter((setup) => isPicked(setup) && inModes(setup))
+const inPrompt = (setup) => !state.prompt || setup.prompt === state.prompt;
+const shownSetups = () => data.setups.filter((setup) => isPicked(setup) && inModes(setup) && inPrompt(setup))
   .sort(SORTS[state.sort].compare);
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);
 const count = (text) => (typeof text === "string" ? text.split(" ")[0] : text);
@@ -142,7 +146,7 @@ function drawTabs(list, kind, values, controls, choose) {
 }
 
 function rowScore(setups) {
-  const run = setups.filter(inModes).sort((a, b) => a.accuracyValue - b.accuracyValue);
+  const run = setups.filter((setup) => inModes(setup) && inPrompt(setup)).sort((a, b) => a.accuracyValue - b.accuracyValue);
   if (!run.length) return "not run in this mode";
   const [low, high] = [run[0], run[run.length - 1]];
   const score = (setup) => count(setup.metrics.accuracy) ?? "-";
@@ -150,9 +154,9 @@ function rowScore(setups) {
 }
 
 // The muted line names only what differs somewhere across all setups.
-function rowDetails(setup) {
+function rowDetails(setup, withPrompt = true) {
   const differs = (key) => unique(data.setups.map((other) => other[key])).length > 1;
-  return [differs("prompt") && setup.prompt, differs("temperature") && setup.temperature !== null && `temp ${setup.temperature}`].filter(Boolean);
+  return [withPrompt && differs("prompt") && setup.prompt, differs("temperature") && setup.temperature !== null && `temp ${setup.temperature}`].filter(Boolean);
 }
 
 const modeLabel = (mode) => (mode[0].toUpperCase() + mode.slice(1)).replaceAll("_", " ");
@@ -195,7 +199,7 @@ function pickRow({ key, setups, name, details }) {
 function sizeGroup(size, setups) {
   const rows = unique(setups.map(rowKey)).map((key) => {
     const own = setups.filter((setup) => rowKey(setup) === key);
-    return { key, setups: own, model: own[0].model, name: own[0].hardware ?? "Unknown machine", details: rowDetails(own[0]) };
+    return { key, setups: own, model: own[0].model, name: own[0].hardware ?? "Unknown machine", details: rowDetails(own[0], false) };
   });
   const reads = (row) => JSON.stringify([row.name, row.details]);
   const clashes = rows.filter((row) => rows.some((other) => other !== row && reads(other) === reads(row)));
@@ -238,12 +242,16 @@ function filterControls(withCases) {
   const many = data.setups.length > 1;
   const compare = onCompare();
   const selection = compare && compareSelection();
-  const filtering = state.picked.size > 0 || (!compare && state.modes.size > 0);
+  const filtering = state.picked.size > 0 || (!compare && state.modes.size > 0) || state.prompt !== newestPrompt;
   const clearable = filtering || (withCases && (state.filter !== "all" || state.tag !== ""));
   // With one setup there is no "Filter models" button to return focus to.
   const refocus = () => (many ? ".filter-open" : state.full ? ".full-exit" : 'input[name="filter"]:checked');
   return [
     many && el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
+    prompts.length > 1 && el("label", { class: "field" }, "Prompt",
+      el("select", { id: "prompt", onchange: (event) => { state.prompt = event.target.value; render("#prompt"); } },
+        prompts.map((prompt) => el("option", { value: prompt, selected: prompt === state.prompt }, prompt)),
+        el("option", { value: "", selected: !state.prompt }, "All"))),
     many && !compare && modeToggles(),
     many && !compare && el("label", { class: "field" }, "Sort",
       el("select", { id: "sort", onchange: (event) => { state.sort = event.target.value; render("#sort"); } },
@@ -256,6 +264,7 @@ function filterControls(withCases) {
     clearable && el("button", { type: "button", class: "button button-text button-small",
       onclick: () => {
         state.picked.clear();
+        state.prompt = newestPrompt;
         if (!compare) state.modes.clear();
         state.filter = "all";
         state.tag = "";
@@ -372,6 +381,7 @@ function visibleCases(setups) {
     if (state.tag && !item.tags.includes(state.tag)) return false;
     const results = setups.map((setup) => item.results[setup.id]).filter(Boolean);
     if (state.filter === "misses") return results.some((result) => result.tone !== "right" || result.right < result.total);
+    if (state.filter === "unrun") return results.length === 0;
     if (state.filter === "disagreements") return new Set(results.map((result) => result.key)).size > 1;
     return true;
   });
@@ -424,19 +434,21 @@ function resultsTable(setups, cases) {
             `"${item.utterance}"`),
           el("span", { class: "clip-duration" },
             `Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}`),
-          el("span", { class: "clip-tags" }, el("span", { class: "tag" }, item.screen),
+          el("span", { class: "clip-tags" }, el("span", { class: "tag" }, item.screenId || item.screen),
+            item.tags.map((tag) => el("span", { class: "tag" }, tag)),
             item.review && el("span", { class: "tag" }, "debatable label"))),
         setups.map((setup) => resultCell(item.results[setup.id])))))));
 }
 
 const noCases = (cases) => cases.length === 0 && el("p", { class: "empty-state" }, "No cases match these filters.");
 
-const noSetups = () => el("p", { class: "empty-state" }, "None of the picked models has results in this mode.");
+const noSetups = () => el("p", { class: "empty-state" },
+  data.setups.length ? "None of the picked models has results in this mode." : "No runs yet.");
 
 function fullView() {
   const setups = shownSetups();
   const cases = visibleCases(setups);
-  const box = setups.length ? resultsTable(setups, cases) : null;
+  const box = setups.length || !data.setups.length ? resultsTable(setups, cases) : null;
   return el("div", { class: "full" },
     el("div", { class: "full-bar" }, filterControls(true),
       el("div", { class: "scroll-bar" }, box?.arrows,
@@ -447,12 +459,12 @@ function fullView() {
 function resultsView() {
   const setups = shownSetups();
   const cases = visibleCases(setups);
-  const box = setups.length ? resultsTable(setups, cases) : null;
+  const box = setups.length || !data.setups.length ? resultsTable(setups, cases) : null;
   const tags = [...new Set(data.cases.flatMap((item) => item.tags))].sort();
 
   const toolbar = el("div", { class: "compare-toolbar" },
     el("div", { class: "toolbar-group" },
-      segmented("filter", "Cases to show", [["all", "All"], ["misses", "Misses"], ["disagreements", "Disagreements"]],
+      segmented("filter", "Cases to show", [["all", "All"], ["misses", "Misses"], ["disagreements", "Disagreements"], ["unrun", "Not run"]],
         state.filter, (value) => { state.filter = value; }),
       el("label", { class: "field" }, "Tag",
         el("select", { id: "tag", onchange: (event) => { state.tag = event.target.value; render("#tag"); } },
@@ -527,7 +539,7 @@ const measureText = (setup, key) => {
 };
 
 function compareSelection() {
-  const filtered = data.setups.filter(isPicked);
+  const filtered = data.setups.filter((setup) => isPicked(setup) && inPrompt(setup));
   const contexts = unique(filtered.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
   const context = contexts.includes(state.context) ? state.context : contexts.includes("whole_page") ? "whole_page" : contexts[0];
   const inContext = filtered.filter((setup) => setup.condition === context);
@@ -761,7 +773,7 @@ function heatmap(entries) {
 
 function compareView() {
   const { setups } = compareSelection();
-  if (!setups.length) return [filterBar(), el("p", { class: "empty-state" }, "No setups match these filters.")];
+  if (!setups.length) return [filterBar(), data.setups.length ? el("p", { class: "empty-state" }, "No setups match these filters.") : noSetups()];
   const entries = sortEntries(compareEntries(setups));
   const heading = (text) => el("h3", { class: "section-title" }, text);
   return [filterBar(),
@@ -797,7 +809,8 @@ function caseView(item) {
       el("a", { class: "button button-text", href: "#" }, "← Back to comparison"),
       el("h2", { class: "page-title case-title", tabindex: "-1" }, `"${item.utterance}"`),
       el("p", { class: "page-sub" },
-        `${item.id}, ${item.screen}. Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}.`,
+        `${item.id}, screen ${item.screenId || item.screen}. Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}.`,
+        item.overrides.map((other) => ` Under ${modeLabel(other.condition).toLowerCase()}: ${other.text}${other.sub ? ` (${other.sub})` : ""}.`),
         item.noise !== "none" && ` Noise: ${item.noise}.`, item.review && " The label is debatable."),
       el("div", { class: "clip-tags" }, item.tags.map((tag) => el("span", { class: "tag" }, tag))),
       el("div", { class: "case-nav" }, step(-1, "Previous case"), step(1, "Next case"))),

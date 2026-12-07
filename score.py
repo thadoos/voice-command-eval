@@ -19,8 +19,6 @@ def main() -> None:
 
     paths = args.runs or sorted((ROOT / "runs").glob("*.jsonl"))
     records = read_all(paths)
-    if not records:
-        parser.error("no run records found")
     cases = load_cases(args.cases, ROOT / "cases" / "host_commands.json")
 
     unknown = sorted({r["case_id"] for r in records} - {c.id for c in cases})
@@ -34,9 +32,12 @@ def main() -> None:
     report = args.out / "report.html"
     report.write_text(render_html(build_data(records, cases, summary)), encoding="utf-8")
 
-    shown = summary.astype(object).T
-    shown.columns = labels(summary)
-    print(shown.to_string())
+    if records:
+        shown = summary.astype(object).T
+        shown.columns = labels(summary)
+        print(shown.to_string())
+    else:
+        print("no run records found: the report lists the cases only")
     print(f"\ntables written to {args.out}\nreport: {report}")
 
 

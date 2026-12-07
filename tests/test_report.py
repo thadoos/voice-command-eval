@@ -1,5 +1,7 @@
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -138,3 +140,24 @@ def test_page_is_self_contained(cases):
 def test_script_never_writes_html():
     script = (ASSETS / "report.js").read_text(encoding="utf-8")
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", script)
+
+
+def test_report_lists_cases_with_no_runs(cases):
+    data = data_for([], cases)
+    assert data["setups"] == [] and [c["id"] for c in data["cases"]] == ["k1", "k2", "k3"]
+
+
+def test_score_writes_a_report_with_no_logs(tmp_path):
+    log = tmp_path / "empty.jsonl"
+    log.write_text("", encoding="utf-8")
+    script = Path(__file__).parents[1] / "score.py"
+    done = subprocess.run([sys.executable, str(script), str(log), "--out", str(tmp_path)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "report.html").is_file()
+
+
+def test_overrides_are_in_words(case_dict):
+    case = Case(**case_dict(screen="s1", expected_by_condition={"viewport_only": {"route": "command", "target": "none"}}))
+    entry = data_for([], [case])["cases"][0]
+    assert entry["screenId"] == "s1"
+    assert entry["overrides"] == [{"condition": "viewport_only", "text": "No target", "sub": None}]
