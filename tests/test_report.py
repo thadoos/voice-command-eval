@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from vce.cases import Case
-from vce.report import build_data, render_html
+from vce.report import build_data, model_parts, render_html
 from vce.scoring import score
 
 ASSETS = Path(__file__).parents[1] / "vce" / "report_assets"
@@ -75,6 +75,26 @@ def test_incomplete_setup_is_not_complete(cases):
     partial = [record("k2", "other", "none", model_key="n")]
     data = data_for(full + partial, cases)
     assert {s["model"]: s["complete"] for s in data["setups"]} == {"m": True, "n": False}
+
+
+@pytest.mark.parametrize("model_id, parts", [
+    ("qwen3:8b", ("Qwen", "Qwen3", "8b")),
+    ("qwen3.5:9b", ("Qwen", "Qwen3.5", "9b")),
+    ("gemma4:e4b", ("Gemma", "Gemma4", "e4b")),
+    ("meta-llama/llama-3.1-8b-instruct", ("Llama", "Llama-3.1-8b-instruct", "default")),
+    ("qwen3", ("Qwen", "Qwen3", "default")),
+])
+def test_model_parts(model_id, parts):
+    assert model_parts(model_id) == parts
+
+
+def test_setups_carry_family_version_and_size(cases):
+    records = [record("k1", "command", "t_b", model_key="qwen3:8b"),
+               record("k1", "command", "t_b", model_key="gemma4:e4b")]
+    data = data_for(records, cases)
+    assert data["setups"]
+    for entry in data["setups"]:
+        assert (entry["family"], entry["version"], entry["size"]) == model_parts(entry["modelId"] or entry["model"])
 
 
 def test_hostile_output_stays_data(cases):

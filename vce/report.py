@@ -1,6 +1,7 @@
 """Turn scored records into one self-contained HTML page."""
 import base64
 import json
+import re
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +25,13 @@ def _plain(value):
         return None
     value = value.item() if hasattr(value, "item") else value
     return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def model_parts(model_id: str) -> tuple[str, str, str]:
+    """(family, version, size) of a model id such as "qwen3:8b"."""
+    name, _, tag = model_id.split("/")[-1].partition(":")
+    letters = re.match(r"[^\W\d_]+", name)
+    return letters.group().capitalize() if letters else name, name[:1].upper() + name[1:], tag or "default"
 
 
 def _words(answer: tuple[str, str] | None, case: Case) -> dict:
@@ -89,11 +97,15 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
     for setup_id, row in rows.items():
         group = groups[setup_id]
         correct = sum(tone(answer_of(r), expected) == "right" for r, _, expected in group.rows)
+        family, version, size = model_parts(group.first.get("model") or row["model_key"])
         setups.append({
             "id": setup_id,
             "label": names[setup_id],
             "model": row["model_key"],
             "modelId": group.first.get("model"),
+            "family": family,
+            "version": version,
+            "size": size,
             "hardware": _plain(row["hardware"]),
             "prompt": _plain(row["prompt_version"]),
             "temperature": _plain(row["temperature"]),

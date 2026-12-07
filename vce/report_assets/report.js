@@ -2,9 +2,18 @@
 // Everything is built with createElement and text nodes: model output is untrusted.
 const data = JSON.parse(document.getElementById("data").textContent);
 const app = document.getElementById("app");
-const models = [...new Set(data.setups.map((setup) => setup.model))];
-// picked: setup ids to show, none meaning all. boxes: each wide table's [left, top] scroll.
-const state = { view: "results", filter: "all", tag: "", picked: new Set(), tab: models[0], scroll: 0, boxes: {}, full: false, pageScroll: 0 };
+const unique = (values) => [...new Set(values)];
+const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const families = unique(data.setups.map((setup) => setup.family)).sort(natural);
+const versionsOf = (family) => unique(data.setups.filter((setup) => setup.family === family).map((setup) => setup.version)).sort(natural);
+// A row is everything about a setup except its mode.
+const rowKey = (setup) => JSON.stringify([setup.model, setup.hardware, setup.prompt, setup.temperature]);
+const MODE_ORDER = ["viewport_only", "whole_page", "flagged"];
+const modeRank = (mode) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
+const modes = unique(data.setups.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
+// picked: row keys to show, none meaning all. modes: likewise. boxes: each wide table's [left, top] scroll.
+const state = { view: "results", filter: "all", tag: "", picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
+  scroll: 0, boxes: {}, full: false, pageScroll: 0 };
 
 const TONES = {
   right: { cell: "good", status: "ok", name: "Right", note: "correct" },
@@ -40,7 +49,8 @@ function el(name, props, ...children) {
   return node;
 }
 
-const shownSetups = () => data.setups.filter((setup) => !state.picked.size || state.picked.has(setup.id));
+const inModes = (setup) => !state.modes.size || state.modes.has(setup.condition);
+const shownSetups = () => data.setups.filter((setup) => (!state.picked.size || state.picked.has(rowKey(setup))) && inModes(setup));
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);
 const count = (text) => (typeof text === "string" ? text.split(" ")[0] : text);
 const seconds = (ms) => (ms === null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`);
@@ -54,14 +64,16 @@ function segmented(name, label, options, current, choose) {
 }
 
 // The model selector. It lives on the body, outside #app, so render() leaves it open.
-const rail = el("div", { class: "mb-rail", role: "tablist", "aria-orientation": "vertical", "aria-label": "Models" });
+const rail = (id, label) => el("div", { class: "mb-rail", id, role: "tablist", "aria-orientation": "vertical", "aria-label": label });
+const familyRail = rail("mb-families", "Model families");
+const versionRail = rail("mb-versions", "Model versions");
 const panel = el("div", { class: "mb-panel", id: "mb-panel", role: "tabpanel", tabindex: "0" });
 const dialog = el("dialog", { class: "panel", "aria-labelledby": "filter-title",
   onclick: (event) => { if (event.target === dialog) dialog.close(); } },
   el("div", { class: "panel-header" },
     el("h2", { id: "filter-title" }, "Filter models"),
     el("button", { type: "button", class: "button button-quiet", onclick: () => dialog.close() }, "Close")),
-  el("div", { class: "panel-body panel-body-browser" }, el("div", { class: "model-browser" }, rail, panel)));
+  el("div", { class: "panel-body panel-body-browser" }, el("div", { class: "model-browser" }, familyRail, versionRail, panel)));
 document.body.append(dialog);
 let openedAt = "";
 // The opener is re-created by render(), so it is found again by selector.
@@ -73,59 +85,111 @@ function openFilter() {
   dialog.showModal();
 }
 
-function selectTab(model) {
-  state.tab = model;
-  drawDialog(`[data-model="${CSS.escape(model)}"]`);
+function selectFamily(family) {
+  state.family = family;
+  const versions = versionsOf(family);
+  if (!versions.includes(state.version)) state.version = versions[0];
+  drawDialog(`[data-family="${CSS.escape(family)}"]`);
 }
 
-function onRailKey(event) {
+function selectVersion(version) {
+  state.version = version;
+  drawDialog(`[data-version="${CSS.escape(version)}"]`);
+}
+
+function onTabKey(event, values, current, choose) {
   if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const last = models.length - 1;
+  const last = values.length - 1;
   const step = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
-  const to = event.key === "Home" ? 0 : event.key === "End" ? last : (models.indexOf(state.tab) + step + models.length) % models.length;
-  selectTab(models[to]);
+  const to = event.key === "Home" ? 0 : event.key === "End" ? last : (values.indexOf(current) + step + values.length) % values.length;
+  choose(values[to]);
 }
 
-function pickRow(setup) {
-  const name = (setup.label.startsWith(setup.model) ? setup.label.slice(setup.model.length) : setup.label).replace(/^[\s,]+/, "");
-  return el("li", null, el("button", { type: "button", class: "mb-pick", "data-setup": setup.id, "aria-pressed": String(state.picked.has(setup.id)),
+// kind is the setup property the tabs choose between: "family" or "version".
+function drawTabs(list, kind, values, controls, choose) {
+  list.replaceChildren(...values.map((value, index) => {
+    const picked = unique(data.setups.filter((setup) => setup[kind] === value).map(rowKey)).filter((key) => state.picked.has(key)).length;
+    const selected = value === state[kind];
+    return el("button", { type: "button", class: "mb-tab", role: "tab", id: `mb-${kind}-${index}`, [`data-${kind}`]: value,
+      "aria-selected": String(selected), "aria-controls": controls, tabindex: selected ? "0" : "-1",
+      onclick: () => choose(value), onkeydown: (event) => onTabKey(event, values, value, choose) },
+      el("span", { class: "mb-tab-label" }, value),
+      picked > 0 && el("span", { class: "mb-badge", "aria-label": `${picked} selected` }, String(picked)));
+  }));
+}
+
+function rowScore(setups) {
+  const run = setups.filter(inModes).sort((a, b) => a.accuracyValue - b.accuracyValue);
+  if (!run.length) return "not run in this mode";
+  const [low, high] = [run[0], run[run.length - 1]];
+  const score = (setup) => count(setup.metrics.accuracy) ?? "-";
+  return low.accuracyValue === high.accuracyValue ? score(low) : `${score(low)} to ${score(high)}`;
+}
+
+// The muted line names only what differs somewhere across all setups.
+function rowDetails(setup) {
+  const differs = (key) => unique(data.setups.map((other) => other[key])).length > 1;
+  return [differs("prompt") && setup.prompt, differs("temperature") && setup.temperature !== null && `temp ${setup.temperature}`].filter(Boolean);
+}
+
+function pickRow({ key, setups, name, details }) {
+  return el("li", null, el("button", { type: "button", class: "mb-pick", "data-row": key, "aria-pressed": String(state.picked.has(key)),
     onclick: () => {
-      if (!state.picked.delete(setup.id)) state.picked.add(setup.id);
+      if (!state.picked.delete(key)) state.picked.add(key);
       render();
-      drawDialog(`[data-setup="${CSS.escape(setup.id)}"]`);
+      drawDialog(`[data-row="${CSS.escape(key)}"]`);
     } },
     el("span", { class: "mb-check", "aria-hidden": "true" }),
     el("span", { class: "mb-variant-text" },
-      el("span", { class: "mb-variant-name" }, name || setup.condition),
-      el("span", { class: "mb-variant-status" }, `${setup.metrics.accuracy ?? "-"}, ${setup.metrics.scored} replies scored`))));
+      el("span", { class: "mb-variant-name" }, name),
+      details.length > 0 && el("span", { class: "mb-variant-status" }, details.join(", "))),
+    el("span", { class: "mb-score" }, rowScore(setups))));
+}
+
+function sizeGroup(size, setups) {
+  const rows = unique(setups.map(rowKey)).map((key) => {
+    const own = setups.filter((setup) => rowKey(setup) === key);
+    return { key, setups: own, model: own[0].model, name: own[0].hardware ?? "Unknown machine", details: rowDetails(own[0]) };
+  });
+  const reads = (row) => JSON.stringify([row.name, row.details]);
+  const clashes = rows.filter((row) => rows.some((other) => other !== row && reads(other) === reads(row)));
+  clashes.forEach((row) => row.details.push(row.model));
+  return el("section", { class: "mb-group" }, el("h3", { class: "mb-size" }, size), el("ul", { class: "mb-variants" }, rows.map(pickRow)));
 }
 
 function drawDialog(focus) {
-  rail.replaceChildren(...models.map((model, index) => {
-    const picked = data.setups.filter((setup) => setup.model === model && state.picked.has(setup.id)).length;
-    const selected = model === state.tab;
-    return el("button", { type: "button", class: "mb-tab", role: "tab", id: `mb-tab-${index}`, "data-model": model,
-      "aria-selected": String(selected), "aria-controls": "mb-panel", tabindex: selected ? "0" : "-1",
-      onclick: () => selectTab(model), onkeydown: onRailKey },
-      el("span", { class: "mb-tab-label" }, model),
-      picked > 0 && el("span", { class: "mb-badge", "aria-label": `${picked} selected` }, String(picked)));
-  }));
-  panel.setAttribute("aria-labelledby", `mb-tab-${models.indexOf(state.tab)}`);
+  const versions = versionsOf(state.family);
+  drawTabs(familyRail, "family", families, "mb-versions", selectFamily);
+  drawTabs(versionRail, "version", versions, "mb-panel", selectVersion);
+  panel.setAttribute("aria-labelledby", `mb-version-${versions.indexOf(state.version)}`);
+  const own = data.setups.filter((setup) => setup.family === state.family && setup.version === state.version);
   panel.replaceChildren(
     el("p", { class: "muted" }, "Pick the ones to compare. With none picked, all are shown."),
-    el("ul", { class: "mb-variants" }, data.setups.filter((setup) => setup.model === state.tab).map(pickRow)));
+    ...unique(own.map((setup) => setup.size)).sort(natural).map((size) => sizeGroup(size, own.filter((setup) => setup.size === size))));
   if (focus) dialog.querySelector(focus)?.focus();
+}
+
+function modeToggles() {
+  if (modes.length < 2) return null;
+  return el("div", { class: "mode-toggles", role: "group", "aria-label": "Mode" },
+    el("span", { "aria-hidden": "true" }, "Mode"),
+    modes.map((mode) => el("button", { type: "button", class: "button button-small", "data-mode": mode, "aria-pressed": String(state.modes.has(mode)),
+      onclick: () => {
+        if (!state.modes.delete(mode)) state.modes.add(mode);
+        render(`[data-mode="${CSS.escape(mode)}"]`);
+      } }, (mode[0].toUpperCase() + mode.slice(1)).replaceAll("_", " "))));
 }
 
 function filterControls() {
   if (data.setups.length < 2) return null;
-  const filtering = state.picked.size > 0;
+  const filtering = state.picked.size > 0 || state.modes.size > 0;
   return [
     el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
+    modeToggles(),
     filtering && el("p", { class: "compare-filter-hint" }, `Showing ${shownSetups().length} of ${data.setups.length} setups`),
     filtering && el("button", { type: "button", class: "button button-text button-small",
-      onclick: () => { state.picked.clear(); render(".filter-open"); } }, "Show all"),
+      onclick: () => { state.picked.clear(); state.modes.clear(); render(".filter-open"); } }, "Show all"),
   ];
 }
 
@@ -287,22 +351,23 @@ function resultsTable(setups, cases) {
 
 const noCases = (cases) => cases.length === 0 && el("p", { class: "empty-state" }, "No cases match these filters.");
 
+const noSetups = () => el("p", { class: "empty-state" }, "None of the picked models has results in this mode.");
+
 function fullView() {
   const setups = shownSetups();
   const cases = visibleCases(setups);
-  const box = resultsTable(setups, cases);
+  const box = setups.length ? resultsTable(setups, cases) : null;
   return el("div", { class: "full" },
     el("div", { class: "full-bar" }, filterControls(),
-      el("div", { class: "scroll-bar" }, box.arrows,
+      el("div", { class: "scroll-bar" }, box?.arrows,
         el("button", { type: "button", class: "button button-small full-exit", onclick: leaveFull }, "Exit full screen"))),
-    noCases(cases),
-    box);
+    box ? [noCases(cases), box] : noSetups());
 }
 
 function resultsView() {
   const setups = shownSetups();
   const cases = visibleCases(setups);
-  const box = resultsTable(setups, cases);
+  const box = setups.length ? resultsTable(setups, cases) : null;
   const tags = [...new Set(data.cases.flatMap((item) => item.tags))].sort();
 
   const toolbar = el("div", { class: "compare-toolbar" },
@@ -320,6 +385,7 @@ function resultsView() {
         el("span", { class: "legend-name" }, TONES[key].name),
         el("span", { class: "legend-range" }, TONES[key].note)))));
 
+  if (!box) return [toolbar, filterBar(), noSetups()];
   return [toolbar, filterBar(), noCases(cases),
     el("div", { class: "scroll-bar" }, box.arrows,
       el("button", { type: "button", class: "button button-small full-open", onclick: enterFull }, "Full screen")),
@@ -339,6 +405,7 @@ function metricsTable(label, first, rows) {
 }
 
 function metricsView() {
+  if (!shownSetups().length) return [filterBar(), noSetups()];
   const tables = DIMENSIONS.map(([dimension, title]) => {
     const rows = data.breakdown.filter((row) => row.dimension === dimension);
     const values = [...new Set(rows.map((row) => row.value))].sort();
@@ -383,6 +450,7 @@ function caseView(item) {
         item.noise !== "none" && ` Noise: ${item.noise}.`, item.review && " The label is debatable."),
       el("div", { class: "clip-tags" }, item.tags.map((tag) => el("span", { class: "tag" }, tag))),
       el("div", { class: "case-nav" }, step(-1, "Previous case"), step(1, "Next case"))),
+    filterBar(),
     el("article", { class: "clip" },
       el("div", { class: "clip-left" },
         el("h3", { class: "results-heading" }, "Targets on screen"),
@@ -393,6 +461,7 @@ function caseView(item) {
           target.expected && el("span", { class: "status status-ok" }, "expected"))))),
       el("div", { class: "clip-right" },
         el("h3", { class: "results-heading" }, "Answers"),
+        !shownSetups().length && noSetups(),
         el("ul", { class: "results" }, shownSetups().map((setup) => {
           const result = item.results[setup.id];
           return el("li", { class: "result-row" },
