@@ -1,0 +1,18 @@
+# Confirmed 2026-12-07 with Ollama 0.40.21: schema is enforced, logprobs are returned,
+# and reasoning_effort: none gives no reasoning output.
+- key: qwen3-1.7b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3:1.7b
+  tier: small
+  runs_on: mac
+  logprobs: true
+  extra_body: {reasoning_effort: none}
+- key: qwen3-8b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3:8b
+  tier: mid
+  runs_on: mac
+  logprobs: true
+  extra_body: {reasoning_effort: none}

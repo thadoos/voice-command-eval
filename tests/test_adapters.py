@@ -1,0 +1,74 @@
+from types import SimpleNamespace
+
+import httpx2
+import openai
+
+from vce.adapters import openai_chat
+from vce.cases import Case
+from vce.models import ModelConfig
+
+MODEL = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
+DOWN = openai.APIConnectionError(request=httpx2.Request("POST", "http://x"))
+
+
+def reply(content='{"route":"command","target":"t_settings"}', prompt_tokens=100):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop", logprobs=None)],
+        usage=SimpleNamespace(prompt_tokens=prompt_tokens, completion_tokens=10))
+
+
+class Fake:
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def call(client, case_dict):
+    waits = []
+    result = openai_chat(client, MODEL, "sys", Case(**case_dict()), "whole_page", 0.0, 0, sleep=waits.append)
+    return result, waits
+
+
+def test_success(case_dict):
+    client = Fake(reply())
+    result, _ = call(client, case_dict)
+    assert result.valid and result.parsed.target == "t_settings" and result.error is None
+    assert client.calls[0]["response_format"]["type"] == "json_schema"
+    assert client.calls[0]["seed"] == 0
+
+
+def test_retries_with_backoff(case_dict):
+    result, waits = call(Fake(DOWN, DOWN, reply()), case_dict)
+    assert result.valid and waits == [2, 4]
+
+
+def test_gives_up_without_raising(case_dict):
+    result, waits = call(Fake(*[DOWN] * 5), case_dict)
+    assert result.error and not result.valid and waits == [2, 4, 8, 16]
+
+
+def test_other_errors_not_retried(case_dict):
+    result, waits = call(Fake(RuntimeError("bad request")), case_dict)
+    assert "bad request" in result.error and waits == []
+
+
+def test_no_choices_is_an_error(case_dict):
+    result, _ = call(Fake(SimpleNamespace(choices=None, usage=None)), case_dict)
+    assert result.error and not result.valid
+
+
+def test_null_content_is_invalid_not_error(case_dict):
+    result, _ = call(Fake(reply(content=None)), case_dict)
+    assert result.error is None and not result.valid
+
+
+def test_possible_truncation_is_an_error(case_dict):
+    result, _ = call(Fake(reply(prompt_tokens=3900)), case_dict)
+    assert "truncat" in result.error
