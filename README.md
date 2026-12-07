@@ -34,6 +34,14 @@ If you get a connection error, start the model server with `ollama serve`.
 
 On Windows, use `.venv\Scripts\python` in place of `.venv/bin/python`.
 
+To type just `python`, activate the environment once per terminal window (on Windows: `.venv\Scripts\activate`). Type `deactivate` to leave it.
+
+```bash
+source .venv/bin/activate
+```
+
+Every script lists its options with `--help`.
+
 Send one case to one model and see the raw reply:
 
 ```bash
@@ -58,6 +66,12 @@ Score every log, writing tables and `results/report.html` (no model is called):
 .venv/bin/python score.py
 ```
 
+Open the report (on Windows: `start results\report.html`):
+
+```bash
+open results/report.html
+```
+
 Run the tests:
 
 ```bash
@@ -68,12 +82,29 @@ Run the tests:
 
 | option | default |
 | --- | --- |
+| `--model` | pick from a list; repeat the option to name several |
+| `--hardware` | `VCE_HARDWARE`, else detected |
 | `--condition` | `whole_page` (also `viewport_only`, `flagged`) |
 | `--repeats` | 1 |
 | `--temperature` | 0 |
 | `--fresh` | off |
 | `--prompt` | `route_v1` |
 | `--cases` | `cases/cases.jsonl` |
+
+### score.py options
+
+| option | default |
+| --- | --- |
+| log files, e.g. `runs/<file>.jsonl` | every log in `runs/` |
+| `--cases` | `cases/cases.jsonl` |
+| `--out` | `results/` |
+
+### probe.py options
+
+| option | default |
+| --- | --- |
+| `--model` | required |
+| `--case` | `c001` |
 
 ### Reusing results
 
