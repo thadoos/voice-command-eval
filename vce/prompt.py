@@ -1,4 +1,5 @@
 """What is sent to a model and how its reply is read."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -56,3 +57,10 @@ def parse_reply(raw: str | None, target_ids: list[str]) -> Parsed | None:
     except ValidationError:
         return None
     return parsed if parsed.target in {*target_ids, *SPECIAL_TARGETS} else None
+
+
+def prompt_sha(version: str) -> str:
+    """Fingerprint of the prompt wording and schema, to catch edits made without a new version."""
+    template = (PROMPTS / "route_schema.json").read_text(encoding="utf-8")
+    blob = "\n".join([load_prompt(version), FLAGGED_RULE, template])
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
