@@ -99,6 +99,8 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(2px)}
 .mb-badge{min-width:18px;padding:0 5px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:var(--fs-12);font-variant-numeric:tabular-nums;line-height:18px;text-align:center}
 .mb-panel{display:flex;flex-direction:column;gap:14px;min-width:0;height:min(22rem,52vh);padding:10px 12px 12px;overflow-y:auto;background:var(--surface)}
 .mb-panel p{margin:0}
+.mb-intro{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.mb-intro p{flex:1 1 14rem}
 .mb-group{display:flex;flex-direction:column;gap:6px}
 .mb-size{color:var(--muted);font-size:var(--fs-13)}
 .mb-variants{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}

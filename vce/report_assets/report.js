@@ -165,7 +165,14 @@ function drawDialog(focus) {
   panel.setAttribute("aria-labelledby", `mb-version-${versions.indexOf(state.version)}`);
   const own = data.setups.filter((setup) => setup.family === state.family && setup.version === state.version);
   panel.replaceChildren(
-    el("p", { class: "muted" }, "Pick the ones to compare. With none picked, all are shown."),
+    el("div", { class: "mb-intro" },
+      el("p", { class: "muted" }, "Pick the ones to compare. With none picked, all are shown."),
+      state.picked.size > 0 && el("button", { type: "button", class: "button button-text button-small",
+        onclick: () => {
+          state.picked.clear();
+          render();
+          drawDialog(`[data-version="${CSS.escape(state.version)}"]`);
+        } }, "Clear selection")),
     ...unique(own.map((setup) => setup.size)).sort(natural).map((size) => sizeGroup(size, own.filter((setup) => setup.size === size))));
   if (focus) dialog.querySelector(focus)?.focus();
 }
@@ -181,19 +188,32 @@ function modeToggles() {
       } }, (mode[0].toUpperCase() + mode.slice(1)).replaceAll("_", " "))));
 }
 
-function filterControls() {
-  if (data.setups.length < 2) return null;
+// withCases: the case filter and tag apply to what is on screen.
+function filterControls(withCases) {
+  const many = data.setups.length > 1;
   const filtering = state.picked.size > 0 || state.modes.size > 0;
+  const clearable = filtering || (withCases && (state.filter !== "all" || state.tag !== ""));
+  // With one setup there is no "Filter models" button to return focus to.
+  const refocus = () => (many ? ".filter-open" : state.full ? ".full-exit" : 'input[name="filter"]:checked');
   return [
-    el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
-    modeToggles(),
+    many && el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
+    many && modeToggles(),
     filtering && el("p", { class: "compare-filter-hint" }, `Showing ${shownSetups().length} of ${data.setups.length} setups`),
-    filtering && el("button", { type: "button", class: "button button-text button-small",
-      onclick: () => { state.picked.clear(); state.modes.clear(); render(".filter-open"); } }, "Show all"),
-  ];
+    clearable && el("button", { type: "button", class: "button button-text button-small",
+      onclick: () => {
+        state.picked.clear();
+        state.modes.clear();
+        state.filter = "all";
+        state.tag = "";
+        render(refocus());
+      } }, "Clear filters"),
+  ].filter(Boolean);
 }
 
-const filterBar = () => data.setups.length > 1 && el("div", { class: "compare-filter" }, filterControls());
+function filterBar(withCases) {
+  const controls = filterControls(withCases);
+  return controls.length > 0 && el("div", { class: "compare-filter" }, controls);
+}
 
 // Drag with a mouse to pan. Touch scrolls natively and is left alone.
 function dragToPan(box) {
@@ -358,7 +378,7 @@ function fullView() {
   const cases = visibleCases(setups);
   const box = setups.length ? resultsTable(setups, cases) : null;
   return el("div", { class: "full" },
-    el("div", { class: "full-bar" }, filterControls(),
+    el("div", { class: "full-bar" }, filterControls(true),
       el("div", { class: "scroll-bar" }, box?.arrows,
         el("button", { type: "button", class: "button button-small full-exit", onclick: leaveFull }, "Exit full screen"))),
     box ? [noCases(cases), box] : noSetups());
@@ -385,8 +405,8 @@ function resultsView() {
         el("span", { class: "legend-name" }, TONES[key].name),
         el("span", { class: "legend-range" }, TONES[key].note)))));
 
-  if (!box) return [toolbar, filterBar(), noSetups()];
-  return [toolbar, filterBar(), noCases(cases),
+  if (!box) return [toolbar, filterBar(true), noSetups()];
+  return [toolbar, filterBar(true), noCases(cases),
     el("div", { class: "scroll-bar" }, box.arrows,
       el("button", { type: "button", class: "button button-small full-open", onclick: enterFull }, "Full screen")),
     box];
