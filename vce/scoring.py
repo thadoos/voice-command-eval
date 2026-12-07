@@ -143,13 +143,21 @@ def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
     }
 
 
+def size_bucket(page_targets: int) -> str:
+    for limit, name in ((10, "up to 10"), (40, "11-40"), (100, "41-100")):
+        if page_targets <= limit:
+            return name
+    return "over 100"
+
+
 def buckets(rows: list[tuple[dict, Case, Expected]]) -> list[tuple[tuple[str, str], list[bool]]]:
     """Right or wrong per (dimension, value), for the breakdown tables."""
     found = defaultdict(list)
     for record, case, expected in rows:
         correct = _is_correct(answer_of(record), expected)
         keys = [("tag", tag) for tag in case.tags] + [
-            ("screen_type", case.screen_type), ("set", case.case_set),
+            ("screen_type", case.screen_type), ("set", case.case_set), ("noise", case.noise),
+            ("screen_size", size_bucket(sum(not t.id.startswith("h_") for t in case.targets))),
             ("route", expected.route), ("kind", _kind(expected)),
         ]
         for key in keys:

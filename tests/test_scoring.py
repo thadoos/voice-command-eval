@@ -1,7 +1,7 @@
 import pytest
 
 from vce.cases import Case, Expected, input_hash
-from vce.scoring import labels, score, tone
+from vce.scoring import labels, score, size_bucket, tone
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def test_known_answers(cases):
     assert row["stability"] == "n/a"
     assert (row["errors"], row["stale"], row["missing"]) == (0, 0, 0)
     assert sorted(failures["case_id"]) == ["k1", "k2", "k3", "k5"]
-    assert {"tag", "screen_type", "set", "route", "kind"} >= set(breakdown["dimension"])
+    assert set(breakdown["dimension"]) == {"screen_type", "screen_size", "noise", "set", "route", "kind"}
 
 
 def test_stale_and_error_records_excluded(cases):
@@ -106,3 +106,19 @@ def all_cases(**over):
 def test_complete_needs_even_repeats_and_no_failures(cases, extra, repeats, complete):
     row = score(all_cases() + extra, cases)[0].iloc[0]
     assert (row["repeats"], row["complete"]) == (repeats, complete)
+
+
+@pytest.mark.parametrize("count, bucket", [
+    (10, "up to 10"), (11, "11-40"), (40, "11-40"), (41, "41-100"), (100, "41-100"), (101, "over 100"),
+])
+def test_size_bucket_edges(count, bucket):
+    assert size_bucket(count) == bucket
+
+
+def test_breakdown_by_page_targets_and_noise(case_dict):
+    targets = [{"id": f"t_{n}", "name": str(n)} for n in range(10)] + [{"id": "h_back", "name": "Go back"}]
+    case = Case(**case_dict(targets=targets + [{"id": "t_x", "name": "X"}], noise="stt-error",
+                            expected={"route": "command", "target": "t_x"}))
+    breakdown = score([record("x1", "command", "t_x")], [case])[1]
+    found = set(zip(breakdown["dimension"], breakdown["value"]))
+    assert {("screen_size", "11-40"), ("noise", "stt-error")} <= found  # 11 page targets: h_ ids do not count

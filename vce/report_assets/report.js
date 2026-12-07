@@ -50,7 +50,11 @@ const METRIC_ROWS = [
   ["stale", "Out of date (case edited)"],
   ["missing", "Cases not run"],
 ];
-const DIMENSIONS = [["route", "route"], ["kind", "target kind"], ["screen_type", "screen type"], ["tag", "tag"], ["set", "set"]];
+const DIMENSIONS = [["route", "route"], ["kind", "target kind"], ["screen_type", "screen type"],
+  ["screen_size", "screen size"], ["noise", "noise"], ["tag", "tag"], ["set", "set"]];
+// Screen sizes read smallest first, which alphabetical order does not give.
+const SIZE_ORDER = ["up to 10", "11-40", "41-100", "over 100"];
+const byValue = (a, b) => SIZE_ORDER.indexOf(a) - SIZE_ORDER.indexOf(b) || String(a).localeCompare(String(b), undefined, { numeric: true });
 
 function el(name, props, ...children) {
   const node = document.createElement(name);
@@ -484,7 +488,7 @@ function metricsView() {
   if (!shownSetups().length) return [filterBar(), noSetups()];
   const tables = DIMENSIONS.map(([dimension, title]) => {
     const rows = data.breakdown.filter((row) => row.dimension === dimension);
-    const values = [...new Set(rows.map((row) => row.value))].sort();
+    const values = [...new Set(rows.map((row) => row.value))].sort(byValue);
     return [el("h3", { class: "section-title" }, `Correct by ${title}`),
       metricsTable(`Correct by ${title}`, title[0].toUpperCase() + title.slice(1), values.map((value) => [value, (setup) => {
         const row = rows.find((r) => r.setup === setup.id && r.value === value);
@@ -507,7 +511,8 @@ const MEASURES = [
   ["latencyP50", "p50", "p50 latency"],
   ["latencyP95", "p95", "p95 latency"],
 ];
-const GROUPINGS = [["tag", "Tag"], ["screen_type", "Screen type"], ["route", "Route"], ["kind", "Target kind"]];
+const GROUPINGS = [["tag", "Tag"], ["screen_type", "Screen type"], ["screen_size", "Screen size"], ["noise", "Noise"],
+  ["route", "Route"], ["kind", "Target kind"]];
 const BINS = [["<50%", 0], ["50-69%", 50], ["70-79%", 70], ["80-89%", 80], ["90-100%", 90]];
 const isLatency = (key) => key.startsWith("latency");
 // A share as a percentage, a latency in milliseconds, or null.
@@ -735,7 +740,7 @@ function heatmap(entries) {
   const [dimension, title] = GROUPINGS.find(([value]) => value === state.grouping);
   const ids = new Set(entries.map(({ setup }) => setup.id));
   const rows = data.breakdown.filter((row) => row.dimension === dimension && ids.has(row.setup));
-  const values = unique(rows.map((row) => row.value)).sort(natural);
+  const values = unique(rows.map((row) => row.value)).sort(byValue);
   const cell = (setup, value) => {
     const row = rows.find((r) => r.setup === setup.id && r.value === value);
     if (!row) return el("td", null, "-");

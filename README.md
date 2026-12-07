@@ -128,7 +128,7 @@ Open `results/report.html` in a browser. It is a single file, so it can be sent 
 
 - **Compare** (opens first): one machine and context at a time - accuracy against latency, a sortable score table, scores by model size and accuracy by case group. "Filter models" applies; the "Mode" toggles and "Sort" do not.
 - **Results:** every case against every setup. Click a row for the screen's targets and each raw reply. Filter to misses or disagreements, or by tag.
-- **Metrics:** all scores, and accuracy split by route, target kind, screen type, tag and set.
+- **Metrics:** all scores, and accuracy split by route, target kind, screen type, screen size, noise, tag and set.
 - "Filter models" picks which setups are shown, grouped by model family, version, then size and machine. The "Mode" toggles choose which context conditions are shown. "Clear filters" resets the models, mode and case filters.
 - "Sort" orders the columns by model (default), most correct (incomplete setups last) or fastest (times only compare fairly within one machine).
 - Wide tables scroll by dragging, the arrow buttons or Shift + mouse wheel.
@@ -156,7 +156,7 @@ A **setup** is one model run one way. "Best" is only given to a setup that has r
 
 One column per setup. `errors` are calls that failed, `stale` are results whose case has since been edited and not rerun, and neither is scored. `missing` are cases never attempted. Compare latency only within one machine.
 
-`results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, set, route and target kind.
+`results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, screen size (page targets), noise, set, route and target kind.
 
 ## Cases
 
