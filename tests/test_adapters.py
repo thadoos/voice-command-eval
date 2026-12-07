@@ -30,9 +30,9 @@ class Fake:
         return outcome
 
 
-def call(client, case_dict):
+def call(client, case_dict, model=MODEL):
     waits = []
-    result = openai_chat(client, MODEL, "sys", Case(**case_dict()), "whole_page", 0.0, 0, sleep=waits.append)
+    result = openai_chat(client, model, "sys", Case(**case_dict()), "whole_page", 0.0, 0, sleep=waits.append)
     return result, waits
 
 
@@ -70,5 +70,26 @@ def test_null_content_is_invalid_not_error(case_dict):
 
 
 def test_possible_truncation_is_an_error(case_dict):
-    result, _ = call(Fake(reply(prompt_tokens=3900)), case_dict)
+    remote = MODEL.model_copy(update={"provider": "openrouter"})
+    result, _ = call(Fake(reply(prompt_tokens=3900)), case_dict, remote)
     assert "truncat" in result.error
+
+
+def test_ollama_truncation_is_not_guessed_from_token_counts(case_dict):
+    # Ollama is checked exactly, before the run (vce.models.oversized_prompt).
+    result, _ = call(Fake(reply(prompt_tokens=3900)), case_dict)
+    assert result.error is None
+
+
+def test_error_finish_reason_is_an_error(case_dict):
+    response = reply(content="")
+    response.choices[0].finish_reason = "error"
+    result, _ = call(Fake(response), case_dict)
+    assert result.error and not result.valid
+
+
+def test_malformed_response_does_not_raise(case_dict):
+    response = reply()
+    response.choices[0].message = None
+    result, _ = call(Fake(response), case_dict)
+    assert result.error and not result.valid

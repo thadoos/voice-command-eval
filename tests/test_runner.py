@@ -70,3 +70,28 @@ def test_resume_refuses_changed_model_settings(go):
     go()
     with pytest.raises(ValueError, match="model_settings"):
         go(model=MODEL.model_copy(update={"extra_body": {"reasoning_effort": "high"}}))
+
+
+def test_resume_refuses_another_machine(go):
+    go()
+    with pytest.raises(ValueError, match="hardware"):
+        go(hardware="desktop")
+
+
+def test_resume_survives_line_cut_inside_a_character(go):
+    path, _ = go()
+    with path.open("ab") as file:
+        file.write(b'{"raw_output": "\xe2')
+    _, calls = go()
+    assert calls == [] and len(read_records(path)) == 4
+
+
+def test_blocked_case_is_logged_without_calling(go):
+    path, calls = go(blocked={"x1": "prompt does not fit"})
+    errors = [r["error"] for r in read_records(path) if r["case_id"] == "x1"]
+    assert calls == ["x2", "x2"] and errors == ["prompt does not fit"] * 2
+
+
+def test_server_context_length_is_recorded(go):
+    path, _ = go(info={"context_length": 8192})
+    assert read_records(path)[0]["context_length"] == 8192

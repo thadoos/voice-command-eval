@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 
 from vce.adapters import openai_chat
 from vce.cases import CONDITIONS, load_cases
-from vce.models import load_models, make_client, server_info
-from vce.prompt import load_prompt
+from vce.models import load_models, make_client, oversized_prompt, server_info
+from vce.prompt import build_messages, load_prompt
 from vce.runner import run_model
 
 ROOT = Path(__file__).resolve().parent
@@ -45,13 +45,21 @@ def main() -> None:
     print(f"run id: {run_id}")
 
     for model, client in chosen:
-        # Unlogged warm-up, so that loading the model does not count as latency.
-        warm_up = openai_chat(client, model, system_prompt, cases[0], args.condition, args.temperature, 0)
+        blocked = {}
+        for case in cases:
+            problem = oversized_prompt(model, build_messages(system_prompt, case, args.condition))
+            if problem:
+                blocked[case.id] = problem
+        if blocked:
+            print(f"warning: {model.key}: {len(blocked)} cases will be logged as errors: {next(iter(blocked.values()))}")
+        # Unlogged warm-up, so that loading the model does not count as latency. It uses the last
+        # case, so that the first logged call does not find its own prompt already cached.
+        warm_up = openai_chat(client, model, system_prompt, cases[-1], args.condition, args.temperature, 0)
         if warm_up.error:
             print(f"warning: {model.key} warm-up failed: {warm_up.error}")
         path = run_model(model, client, cases, run_id=run_id, runs_dir=ROOT / "runs", condition=args.condition,
                          repeats=args.repeats, temperature=args.temperature, prompt_version=args.prompt,
-                         hardware=args.hardware, info=server_info(model))
+                         hardware=args.hardware, info=server_info(model), blocked=blocked)
         print(f"log: {path.relative_to(ROOT)}")
 
 

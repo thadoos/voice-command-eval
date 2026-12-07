@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from vce.adapters import openai_chat
+from vce.adapters import CallResult, openai_chat
 from vce.cases import Case, input_hash
 from vce.models import ModelConfig
 from vce.prompt import load_prompt, prompt_sha
@@ -11,12 +11,13 @@ from vce.prompt import load_prompt, prompt_sha
 
 def read_records(path: Path) -> list[dict]:
     records = []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    # Decoded line by line: a crash can cut a line in the middle of a character.
+    for number, line in enumerate(Path(path).read_bytes().split(b"\n"), 1):
         if not line.strip():
             continue
         try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError:
+            records.append(json.loads(line.decode("utf-8")))
+        except (UnicodeDecodeError, json.JSONDecodeError):
             print(f"warning: skipping unreadable line {number} of {path}")
     return records
 
@@ -32,8 +33,11 @@ def _check_same_settings(records: list[dict], current: dict, path: Path) -> None
 
 def run_model(model: ModelConfig, client, cases: list[Case], *, run_id: str, runs_dir: Path, condition: str,
               repeats: int, temperature: float, prompt_version: str, hardware: str, info: dict,
-              call=openai_chat) -> Path:
-    """Append records to runs_dir/<run_id>_<model key>.jsonl, skipping calls that already succeeded."""
+              blocked: dict[str, str] | None = None, call=openai_chat) -> Path:
+    """Append records to runs_dir/<run_id>_<model key>.jsonl, skipping calls that already succeeded.
+
+    Cases in `blocked` are logged with that error and not sent to the model.
+    """
     system_prompt = load_prompt(prompt_version)
     settings = {
         "model": model.model,
@@ -45,6 +49,9 @@ def run_model(model: ModelConfig, client, cases: list[Case], *, run_id: str, run
         },
         "temperature": temperature,
         "prompt_sha": prompt_sha(prompt_version),
+        "hardware": hardware,
+        "server_version": info.get("server_version"),
+        "context_length": info.get("context_length") or model.context_length,
     }
 
     path = Path(runs_dir) / f"{run_id}_{model.key}.jsonl"
@@ -67,7 +74,10 @@ def run_model(model: ModelConfig, client, cases: list[Case], *, run_id: str, run
             file.write("\n")
         for number, (case, repeat, fingerprint) in enumerate(todo, 1):
             started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            result = call(client, model, system_prompt, case, condition, temperature, repeat)
+            if blocked and case.id in blocked:
+                result = CallResult(error=blocked[case.id])
+            else:
+                result = call(client, model, system_prompt, case, condition, temperature, repeat)
             parsed = result.parsed.model_dump() if result.parsed else None
             record = settings | {
                 "run_id": run_id,
@@ -80,7 +90,6 @@ def run_model(model: ModelConfig, client, cases: list[Case], *, run_id: str, run
                 "seed": repeat,
                 "prompt_version": prompt_version,
                 "input_hash": fingerprint,
-                "context_length": model.context_length,
                 "started_at": started_at,
                 "latency_ms": result.latency_ms,
                 "latency_source": "none" if result.latency_ms is None else "measured",
@@ -94,10 +103,8 @@ def run_model(model: ModelConfig, client, cases: list[Case], *, run_id: str, run
                 "tokens_in": result.tokens_in,
                 "tokens_out": result.tokens_out,
                 "error": result.error,
-                "hardware": hardware,
-                "server_version": info.get("server_version"),
             }
-            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            file.write(json.dumps(record) + "\n")
             file.flush()
             if result.error:
                 outcome = f"ERROR {result.error}"

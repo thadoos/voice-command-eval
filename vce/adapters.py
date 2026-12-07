@@ -61,6 +61,13 @@ def openai_chat(client, model: ModelConfig, system_prompt: str, case: Case, cond
             return CallResult(error=f"{type(error).__name__}: {error}")
     latency_ms = round((time.perf_counter() - started) * 1000)
 
+    try:
+        return _read_response(response, model, target_ids, latency_ms)
+    except Exception as error:  # an unexpected response shape must not stop a run
+        return CallResult(latency_ms=latency_ms, error=f"unreadable response: {type(error).__name__}: {error}")
+
+
+def _read_response(response, model: ModelConfig, target_ids: list[str], latency_ms: int) -> CallResult:
     if not response.choices:
         detail = getattr(response, "error", None)
         return CallResult(latency_ms=latency_ms, error=f"no choices in response: {detail}")
@@ -78,7 +85,11 @@ def openai_chat(client, model: ModelConfig, system_prompt: str, case: Case, cond
         finish_reason=choice.finish_reason,
         logprobs_raw=[t.model_dump() for t in choice.logprobs.content or []] if choice.logprobs else None,
     )
-    if result.tokens_in and result.tokens_in >= 0.9 * model.context_length:
+    if choice.finish_reason == "error":
+        result.error = "the endpoint reported an error while generating"
+        result.valid = False
+    # Ollama is checked exactly before the run, since it under-reports a cut prompt.
+    elif model.provider != "ollama" and result.tokens_in and result.tokens_in >= 0.9 * model.context_length:
         result.error = f"prompt may be truncated: {result.tokens_in} tokens, context {model.context_length}"
         result.valid = False
     return result

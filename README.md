@@ -101,7 +101,10 @@ One case per line in `cases/cases.jsonl`. The browser commands in `cases/host_co
 1. Add an entry to `models.yaml`. For OpenRouter, set `provider: openrouter`, `base_url: https://openrouter.ai/api/v1` and `api_key_env: OPENROUTER_API_KEY`.
 2. Run `probe.py` and set `logprobs` from the result. If the reply is not valid, try `structured_output: false`. If reasoning is present, adjust `extra_body`.
 
-`context_length` (default 4096) must match the server's. A call that uses 90% or more of it is logged as an error, because the prompt may have been cut. Large screens will need `OLLAMA_CONTEXT_LENGTH` raised.
+A prompt too long for the context window must never be scored:
+
+- **Ollama** silently cuts it, so each prompt is checked before the run and one that does not fit is logged as an error. To raise the window, restart the server with `OLLAMA_CONTEXT_LENGTH` set. The window actually used is recorded in each run.
+- **Other providers:** set `context_length` (default 4096). A call that uses 90% or more of it is logged as an error.
 
 ## Confirmed so far
 

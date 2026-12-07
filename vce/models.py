@@ -1,5 +1,6 @@
 """models.yaml, API clients and server details."""
 import os
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -48,19 +49,54 @@ def make_client(model: ModelConfig) -> openai.OpenAI:
     return openai.OpenAI(base_url=model.base_url, api_key=api_key, max_retries=0, timeout=120)
 
 
-def server_info(model: ModelConfig) -> dict:
-    """Version, digest and quantisation to pin in run records. None where unavailable."""
-    info = {"server_version": None, "model_digest": None, "quantisation": model.quantisation}
+def _ollama_root(model: ModelConfig) -> str:
+    return model.base_url.rstrip("/").removesuffix("/v1")
+
+
+def oversized_prompt(model: ModelConfig, messages: list[dict], transport=None) -> str | None:
+    """Why this prompt cannot be trusted to arrive whole, or None if it fits.
+
+    Ollama silently cuts a long prompt on its OpenAI endpoint and reports the shorter token
+    count, so its native endpoint is asked to refuse instead. Run this before any timed calls.
+    """
+    if model.provider != "ollama":
+        return None
+    first, *rest = messages
+    # A different opening each time, so the check never warms the prompt cache for a timed call.
+    unique = f"[check {uuid.uuid4().hex[:8]}]\n"
+    body = {
+        "model": model.model,
+        "messages": [first | {"content": unique + first["content"]}, *rest],
+        "truncate": False,
+        "stream": False,
+        "think": False,
+        "options": {"num_predict": 1},
+    }
+    try:
+        with httpx2.Client(base_url=_ollama_root(model), timeout=120, transport=transport) as http:
+            response = http.post("/api/chat", json=body)
+    except httpx2.HTTPError as error:
+        return f"prompt check failed: {error}"
+    return None if response.is_success else f"prompt check failed: {response.text}"
+
+
+def server_info(model: ModelConfig, transport=None) -> dict:
+    """Details to pin in run records, None where unavailable. Call once the model is loaded."""
+    info = {"server_version": None, "model_digest": None, "quantisation": model.quantisation,
+            "context_length": None}
     if model.provider != "ollama":
         return info
-    root = model.base_url.rstrip("/").removesuffix("/v1")
     try:
-        with httpx2.Client(base_url=root, timeout=10) as http:
+        with httpx2.Client(base_url=_ollama_root(model), timeout=10, transport=transport) as http:
             info["server_version"] = http.get("/api/version").raise_for_status().json().get("version")
             tags = http.get("/api/tags").raise_for_status().json().get("models", [])
             info["model_digest"] = next((t["digest"] for t in tags if t["name"] == model.model), None)
             shown = http.post("/api/show", json={"model": model.model}).raise_for_status().json()
             info["quantisation"] = shown.get("details", {}).get("quantization_level") or model.quantisation
+            loaded = http.get("/api/ps").raise_for_status().json().get("models", [])
+            info["context_length"] = next(
+                (m.get("context_length") for m in loaded if m["name"] == model.model), None
+            )
     except (httpx2.HTTPError, ValueError) as error:
         print(f"warning: could not read server info for {model.key}: {error}")
     return info

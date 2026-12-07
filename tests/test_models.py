@@ -1,0 +1,50 @@
+import json
+
+import httpx2
+
+from vce.models import ModelConfig, oversized_prompt, server_info
+
+OLLAMA = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
+REMOTE = OLLAMA.model_copy(update={"provider": "openrouter"})
+MESSAGES = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
+
+
+def transport(status=200, body=None, seen=None):
+    def handle(request):
+        if seen is not None:
+            seen.append(json.loads(request.content))
+        return httpx2.Response(status, json=body or {})
+    return httpx2.MockTransport(handle)
+
+
+def test_prompt_that_fits():
+    seen = []
+    assert oversized_prompt(OLLAMA, MESSAGES, transport(seen=seen)) is None
+    assert seen[0]["truncate"] is False and seen[0]["options"]["num_predict"] == 1
+    # A different start each time, so the check cannot warm the cache for the timed call.
+    assert seen[0]["messages"][0]["content"] != "sys" and seen[0]["messages"][0]["content"].endswith("sys")
+
+
+def test_prompt_that_does_not_fit():
+    body = {"error": "request (28910 tokens) exceeds the available context size (4096 tokens)"}
+    assert "28910 tokens" in oversized_prompt(OLLAMA, MESSAGES, transport(400, body))
+
+
+def test_unverifiable_prompt_is_reported():
+    def down(request):
+        raise httpx2.ConnectError("refused")
+    assert "refused" in oversized_prompt(OLLAMA, MESSAGES, httpx2.MockTransport(down))
+
+
+def test_other_providers_are_not_checked():
+    assert oversized_prompt(REMOTE, MESSAGES, transport(500)) is None
+
+
+def test_server_info_reads_the_loaded_context_length():
+    def handle(request):
+        body = {"/api/version": {"version": "1"}, "/api/tags": {"models": [{"name": "m", "digest": "d"}]},
+                "/api/show": {"details": {"quantization_level": "Q4"}},
+                "/api/ps": {"models": [{"name": "m", "context_length": 8192}]}}[request.url.path]
+        return httpx2.Response(200, json=body)
+    info = server_info(OLLAMA, httpx2.MockTransport(handle))
+    assert info == {"server_version": "1", "model_digest": "d", "quantisation": "Q4", "context_length": 8192}
