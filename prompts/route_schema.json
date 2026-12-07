@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "route": {"type": "string", "enum": ["command", "other"]},
+    "target": {"type": "string", "enum": []},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+  },
+  "required": ["route", "target"],
+  "additionalProperties": false
+}
