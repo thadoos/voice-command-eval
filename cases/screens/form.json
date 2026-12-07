@@ -1,0 +1,10 @@
+{
+  "screen_type": "form",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_signin", "name": "Sign in", "in_viewport": true},
+    {"id": "t_signup", "name": "Sign up", "in_viewport": true},
+    {"id": "t_forgot", "name": "Forgot password", "in_viewport": true},
+    {"id": "t_remember", "name": "Remember me", "in_viewport": true}
+  ]
+}

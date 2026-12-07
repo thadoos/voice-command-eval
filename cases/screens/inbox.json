@@ -1,0 +1,13 @@
+{
+  "screen_type": "inbox",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_new", "name": "New message", "in_viewport": true},
+    {"id": "t_reply_patel", "name": "Reply", "in_viewport": true, "context": "row 1, message from Dr Patel"},
+    {"id": "t_delete_patel", "name": "Delete", "in_viewport": true, "context": "row 1, message from Dr Patel"},
+    {"id": "t_reply_bank", "name": "Reply", "in_viewport": true, "context": "row 2, message from the bank"},
+    {"id": "t_delete_bank", "name": "Delete", "in_viewport": true, "context": "row 2, message from the bank"},
+    {"id": "t_reply_sam", "name": "Reply", "in_viewport": false, "context": "row 3, message from Sam"},
+    {"id": "t_delete_sam", "name": "Delete", "in_viewport": false, "context": "row 3, message from Sam"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "screen_type": "dashboard",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_menu", "name": "Menu", "in_viewport": true},
+    {"id": "t_more", "name": "More", "in_viewport": true},
+    {"id": "t_log", "name": "Log symptoms", "in_viewport": true},
+    {"id": "t_appointments", "name": "Appointments", "in_viewport": false}
+  ]
+}

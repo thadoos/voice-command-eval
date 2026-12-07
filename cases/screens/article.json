@@ -1,0 +1,13 @@
+{
+  "screen_type": "article",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_home", "name": "Home", "in_viewport": true, "context": "header"},
+    {"id": "t_research", "name": "Research", "in_viewport": true},
+    {"id": "t_donate", "name": "Donate", "in_viewport": true},
+    {"id": "t_trial", "name": "New gene therapy trial opens in London", "in_viewport": true, "context": "related article"},
+    {"id": "t_comments", "name": "12 comments", "in_viewport": false},
+    {"id": "t_subscribe", "name": "Subscribe to newsletter", "in_viewport": false},
+    {"id": "t_home_footer", "name": "Home", "in_viewport": false, "context": "footer"}
+  ]
+}

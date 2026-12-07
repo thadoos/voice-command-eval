@@ -1,0 +1,12 @@
+{
+  "screen_type": "settings",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_account", "name": "Account settings", "in_viewport": true},
+    {"id": "t_notifications", "name": "Notification settings", "in_viewport": true},
+    {"id": "t_textsize", "name": "Text size", "in_viewport": true},
+    {"id": "t_save", "name": "Save", "in_viewport": true},
+    {"id": "t_save_close", "name": "Save and close", "in_viewport": true},
+    {"id": "t_signout", "name": "Sign out", "in_viewport": false}
+  ]
+}

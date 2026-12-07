@@ -160,7 +160,7 @@ One column per setup. `errors` are calls that failed, `stale` are results whose 
 
 ## Cases
 
-One case per line in `cases/cases.jsonl`. The browser commands in `cases/host_commands.json` are added to every case.
+One case per line in `cases/cases.jsonl`. Each names a `screen`, a file in `cases/screens/` holding its `screen_type`, `scroll_y` and targets. A different scroll position is a different screen. The browser commands in `cases/host_commands.json` are added to every case.
 
 - `expected.route` is `command` or `other`. `other` always has target `none`.
 - `expected.target` is a target id, `none`, `ambiguous`, or a list where any member is right (duplicates that do the same thing).

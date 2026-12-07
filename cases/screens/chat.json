@@ -1,0 +1,10 @@
+{
+  "screen_type": "chat",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_send", "name": "Send", "in_viewport": true},
+    {"id": "t_voice", "name": "Voice input", "in_viewport": true},
+    {"id": "t_new_chat", "name": "New chat", "in_viewport": true},
+    {"id": "t_history", "name": "History", "in_viewport": true}
+  ]
+}

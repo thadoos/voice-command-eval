@@ -1,0 +1,12 @@
+{
+  "screen_type": "shop",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_basket", "name": "Basket", "in_viewport": true},
+    {"id": "t_add_spoon", "name": "Add to basket", "in_viewport": true, "context": "weighted spoon"},
+    {"id": "t_add_hook", "name": "Add to basket", "in_viewport": true, "context": "button hook"},
+    {"id": "t_reviews", "name": "2 reviews", "in_viewport": true, "context": "button hook"},
+    {"id": "t_page2", "name": "Page 2", "in_viewport": false},
+    {"id": "t_next", "name": "Next", "in_viewport": false, "context": "pagination"}
+  ]
+}

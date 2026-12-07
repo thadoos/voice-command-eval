@@ -19,6 +19,16 @@ class Target(BaseModel):
     context: str | None = None
 
 
+class Screen(BaseModel):
+    """One page at one scroll position, shared by the cases that are said on it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    screen_type: str
+    scroll_y: int = 0
+    targets: list[Target]
+
+
 class Expected(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,6 +48,7 @@ class Case(BaseModel):
     expected: Expected
     expected_by_condition: dict[str, Expected] = {}
     case_set: str = Field(alias="set")
+    screen: str = ""
     screen_type: str
     scroll_y: int = 0
     tags: list[str] = []
@@ -86,8 +97,22 @@ def _check(case: Case) -> None:
             )
 
 
+def _from_screen(row: dict, folder: Path) -> dict:
+    """The case row with its screen's type, scroll position and targets filled in."""
+    own = [field for field in Screen.model_fields if field in row]
+    if own:
+        raise ValueError(f"{', '.join(own)} belongs in the screen file")
+    name = row.get("screen")
+    if not name:
+        raise ValueError("needs a screen")
+    path = folder / f"{name}.json"
+    if not path.is_file():
+        raise ValueError(f"no screen file for '{name}' in {folder}")
+    return row | Screen(**json.loads(path.read_text(encoding="utf-8"))).model_dump()
+
+
 def load_cases(path: Path, host_path: Path) -> list[Case]:
-    """Load JSONL or a JSON array, and add the host commands to every case."""
+    """Load JSONL or a JSON array. Each case's targets come from its screen file, plus the host commands."""
     text = Path(path).read_text(encoding="utf-8")
     if text.lstrip().startswith("["):
         rows = json.loads(text)
@@ -98,7 +123,8 @@ def load_cases(path: Path, host_path: Path) -> list[Case]:
     cases, seen = [], set()
     for row in rows:
         try:
-            case = Case(**(row | {"targets": row["targets"] + host}))
+            full = _from_screen(row, Path(path).parent / "screens")
+            case = Case(**(full | {"targets": full["targets"] + host}))
         except (KeyError, ValueError) as error:
             raise ValueError(f"case {row.get('id')}: {error}") from error
         if case.id in seen:
