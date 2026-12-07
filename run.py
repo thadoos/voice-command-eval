@@ -14,7 +14,7 @@ from vce.cases import CONDITIONS, load_cases
 from vce.hardware import detect_hardware
 from vce.models import load_models, make_client, oversized_prompt, server_info, unavailable
 from vce.picker import append_model, installed_models, menu, new_config, parse_selection, set_up
-from vce.prompt import build_messages, load_prompt
+from vce.prompt import DEFAULT_PROMPT, build_messages, load_prompt
 from vce.runner import pending_calls, run_calls, setup_for
 
 ROOT = Path(__file__).resolve().parent
@@ -76,7 +76,7 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--fresh", action="store_true", help="call everything again, ignoring earlier results")
-    parser.add_argument("--prompt", default="route_v1")
+    parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--cases", type=Path, default=ROOT / "cases" / "cases.jsonl")
     args = parser.parse_args()
     args.hardware = args.hardware or os.environ.get("VCE_HARDWARE") or detect_hardware()

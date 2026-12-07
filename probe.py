@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from vce.adapters import openai_chat
 from vce.cases import load_cases
 from vce.models import load_models, make_client, oversized_prompt, server_info
-from vce.prompt import build_messages, load_prompt
+from vce.prompt import DEFAULT_PROMPT, build_messages, load_prompt
 
 ROOT = Path(__file__).resolve().parent
 
@@ -24,7 +24,7 @@ def main() -> None:
     if args.case not in cases:
         parser.error(f"unknown case id: {args.case}")
     model, case = models[args.model], cases[args.case]
-    system_prompt = load_prompt("route_v1")
+    system_prompt = load_prompt(DEFAULT_PROMPT)
     problem = oversized_prompt(model, build_messages(system_prompt, case, "whole_page"))
     result = openai_chat(make_client(model), model, system_prompt, case, "whole_page", 0.0, 0)
 

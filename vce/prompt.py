@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from vce.cases import SPECIAL_TARGETS, Case, targets_for
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+DEFAULT_PROMPT = "route_v2"
 FLAGGED_RULE = (
     "Each target has an in_viewport flag. When two or more targets match equally, "
     "prefer the one with in_viewport true."

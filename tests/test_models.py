@@ -65,3 +65,7 @@ def test_untagged_model_name_matches_latest():
         return httpx2.Response(200, json=body)
     info = server_info(OLLAMA, httpx2.MockTransport(handle))
     assert (info["model_digest"], info["context_length"]) == ("d", 1)
+
+
+def test_prompt_that_does_not_fit_says_how_to_fix_it():
+    assert "OLLAMA_CONTEXT_LENGTH" in oversized_prompt(OLLAMA, MESSAGES, transport(400, {"error": "too long"}))

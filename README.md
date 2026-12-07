@@ -88,7 +88,7 @@ Run the tests:
 | `--repeats` | 1 |
 | `--temperature` | 0 |
 | `--fresh` | off |
-| `--prompt` | `route_v1` |
+| `--prompt` | `route_v2` |
 | `--cases` | `cases/cases.jsonl` |
 
 `--condition` sets which targets the model is sent. The browser commands are always sent, and each condition is its own setup with its own column in the report. `all` runs the three below in turn.
@@ -178,8 +178,20 @@ One case per line in `cases/cases.jsonl`. Each names a `screen`, a file in `case
 
 A prompt too long for the context window must never be scored:
 
-- **Ollama** silently cuts it, so each prompt is checked before the run and one that does not fit is logged as an error. To raise the window, restart the server with `OLLAMA_CONTEXT_LENGTH` set. The window actually used is recorded in each run.
+- **Ollama** silently cuts it, so each prompt is checked before the run and one that does not fit is logged as an error. The window actually used is recorded in each run. The largest screens need 8192, see below.
 - **Other providers:** set `context_length` (default 4096). A call that uses 90% or more of it is logged as an error.
+
+Start Ollama with the larger window. On macOS:
+
+```bash
+OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+```
+
+On Windows (PowerShell), quit the Ollama tray app first:
+
+```powershell
+$env:OLLAMA_CONTEXT_LENGTH=8192; ollama serve
+```
 
 ## Confirmed so far
 

@@ -1,11 +1,19 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from vce.cases import Case
-from vce.prompt import build_messages, build_schema, load_prompt, parse_reply
+from vce.cases import Case, load_cases
+from vce.prompt import DEFAULT_PROMPT, build_messages, build_schema, load_prompt, parse_reply
 
+ROOT = Path(__file__).parents[1]
 IDS = ["t_a", "t_b"]
+
+
+def test_default_prompt_repeats_no_test_utterance():
+    text = load_prompt(DEFAULT_PROMPT).lower()
+    cases = load_cases(ROOT / "cases" / "cases.jsonl", ROOT / "cases" / "host_commands.json")
+    assert [c.utterance for c in cases if len(c.utterance.split()) > 1 and c.utterance.lower() in text] == []
 
 
 def test_schema_enum():

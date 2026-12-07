@@ -92,7 +92,10 @@ def oversized_prompt(model: ModelConfig, messages: list[dict], transport=None) -
             response = http.post("/api/chat", json=body)
     except httpx2.HTTPError as error:
         return f"prompt check failed: {error}"
-    return None if response.is_success else f"prompt check failed: {response.text}"
+    if response.is_success:
+        return None
+    hint = "if the prompt is too long, restart Ollama with OLLAMA_CONTEXT_LENGTH=8192"
+    return f"prompt check failed: {response.text} ({hint})"
 
 
 def server_info(model: ModelConfig, transport=None) -> dict:
