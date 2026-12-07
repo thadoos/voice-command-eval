@@ -133,6 +133,29 @@ function rowDetails(setup) {
   return [differs("prompt") && setup.prompt, differs("temperature") && setup.temperature !== null && `temp ${setup.temperature}`].filter(Boolean);
 }
 
+const modeLabel = (mode) => (mode[0].toUpperCase() + mode.slice(1)).replaceAll("_", " ");
+
+// A setup as readable parts, for column headers and answer lists.
+function setupParts(setup) {
+  const size = setup.size === "default" ? "" : /^e?[\d.]+b$/i.test(setup.size) ? setup.size.toUpperCase() : setup.size;
+  return { name: [setup.version[0].toUpperCase() + setup.version.slice(1), size].filter(Boolean).join(" "),
+    mode: modeLabel(setup.condition), machine: setup.hardware ?? "Unknown machine", detail: rowDetails(setup) };
+}
+
+// Setups that would otherwise read identically also show their label.
+const PARTS = new Map(data.setups.map((setup) => [setup, setupParts(setup)]));
+const readings = [...PARTS.values()].map((parts) => JSON.stringify(parts));
+const clashing = [...PARTS].filter(([, parts]) => readings.indexOf(JSON.stringify(parts)) !== readings.lastIndexOf(JSON.stringify(parts)));
+clashing.forEach(([setup, parts]) => parts.detail.push(setup.label));
+
+function setupHead(setup) {
+  const { name, mode, machine, detail } = PARTS.get(setup);
+  return [el("span", { class: "model-head-name" }, name),
+    el("span", { class: "model-head-mode" }, el("span", { class: "tag" }, mode)),
+    el("span", { class: "model-head-sub" }, machine),
+    detail.length > 0 && el("span", { class: "model-head-sub" }, detail.join(", "))];
+}
+
 function pickRow({ key, setups, name, details }) {
   return el("li", null, el("button", { type: "button", class: "mb-pick", "data-row": key, "aria-pressed": String(state.picked.has(key)),
     onclick: () => {
@@ -185,7 +208,7 @@ function modeToggles() {
       onclick: () => {
         if (!state.modes.delete(mode)) state.modes.add(mode);
         render(`[data-mode="${CSS.escape(mode)}"]`);
-      } }, (mode[0].toUpperCase() + mode.slice(1)).replaceAll("_", " "))));
+      } }, modeLabel(mode))));
 }
 
 // withCases: the case filter and tag apply to what is on screen.
@@ -322,16 +345,15 @@ function modelHead(setup, best) {
     .filter(([key]) => m[key]).map(([key, text]) => `${m[key]} ${text}`);
   const repeats = setup.repeats.includes("-") ? `uneven repeats (${setup.repeats})`
     : Number(setup.repeats) > 1 ? `${setup.repeats} repeats` : null;
-  const stats = [`${count(m.false_activation)} wrongly ran`, `${count(m.missed_command)} missed`,
-    `${count(m.wrong_target)} wrong target`, m.latency_p50_ms === null ? null : `${seconds(m.latency_p50_ms)} typical`];
+  const stats = [["Wrongly ran", count(m.false_activation)], ["Missed", count(m.missed_command)],
+    ["Wrong target", count(m.wrong_target)], ["Typical time", seconds(m.latency_p50_ms)]];
   return el("th", { scope: "col", class: best ? "col-model is-best" : "col-model" },
-    el("span", { class: "model-head-name" }, setup.label),
-    el("span", { class: "model-head-sub" }, `${setup.hardware}, ${setup.prompt}`),
+    setupHead(setup),
     el("span", { class: "model-head-totals" },
       el("span", { class: "model-head-mean" }, percent(setup.accuracyValue),
         el("span", { class: "model-head-mean-label" }, " correct")),
       best && el("span", { class: "best-badge" }, "Best", el("span", { class: "visually-hidden" }, " (most correct)"))),
-    el("span", { class: "model-head-stats" }, stats.filter(Boolean).map((text) => el("span", { class: "model-head-stat" }, text))),
+    el("dl", { class: "model-head-stats" }, stats.flatMap(([name, value]) => [el("dt", null, name), el("dd", null, value ?? "-")])),
     el("span", { class: "model-head-runs" }, [`${m.scored} scored`, repeats, ...problems].filter(Boolean).join(", ")));
 }
 
@@ -417,7 +439,7 @@ function metricsTable(label, first, rows) {
   const box = wideTable(label, el("table", { class: "compare-table metrics-table" },
     el("caption", { class: "visually-hidden" }, label),
     el("thead", null, el("tr", null, el("th", { scope: "col", class: "col-clip" }, first),
-      setups.map((setup) => el("th", { scope: "col", class: "col-model" }, el("span", { class: "model-head-name" }, setup.label))))),
+      setups.map((setup) => el("th", { scope: "col", class: "col-model" }, setupHead(setup))))),
     el("tbody", null, rows.map(([name, cell]) => el("tr", null,
       el("th", { scope: "row", class: "col-clip" }, name),
       setups.map((setup) => el("td", null, cell(setup))))))));
@@ -485,9 +507,7 @@ function caseView(item) {
         el("ul", { class: "results" }, shownSetups().map((setup) => {
           const result = item.results[setup.id];
           return el("li", { class: "result-row" },
-            el("div", { class: "result-model" },
-              el("span", { class: "result-label" }, setup.label),
-              el("span", { class: "result-backend" }, setup.prompt)),
+            el("div", { class: "result-model" }, setupHead(setup)),
             el("div", null, result ? result.replies.map((entry) => reply(item, entry, result.replies.length))
               : el("p", { class: "muted" }, "Not run")));
         }))))];
