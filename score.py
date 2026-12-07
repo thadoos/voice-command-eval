@@ -1,9 +1,10 @@
-"""Score run logs and write tables to results/. Never calls a model."""
+"""Score run logs and write tables and a report to results/. Never calls a model."""
 import argparse
 from pathlib import Path
 
 from vce.cases import load_cases
 from vce.records import read_all
+from vce.report import build_data, render_html
 from vce.scoring import labels, score
 
 ROOT = Path(__file__).resolve().parent
@@ -30,11 +31,13 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     for name, table in (("summary", summary), ("breakdown", breakdown), ("failures", failures)):
         table.to_csv(args.out / f"{name}.csv", index=False, encoding="utf-8")
+    report = args.out / "report.html"
+    report.write_text(render_html(build_data(records, cases, summary)), encoding="utf-8")
 
     shown = summary.astype(object).T
     shown.columns = labels(summary)
     print(shown.to_string())
-    print(f"\ntables written to {args.out}")
+    print(f"\ntables written to {args.out}\nreport: {report}")
 
 
 if __name__ == "__main__":

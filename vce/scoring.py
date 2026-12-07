@@ -25,7 +25,7 @@ def _share(flags) -> str:
     return f"{sum(flags)}/{len(flags)} ({100 * sum(flags) / len(flags):.1f}%)"
 
 
-def _answer(record: dict) -> tuple[str, str] | None:
+def answer_of(record: dict) -> tuple[str, str] | None:
     """(route, target), or None for an invalid reply."""
     if not record["valid"]:
         return None
@@ -58,7 +58,7 @@ class Group:
     id: str
     first: dict
     rows: list[tuple[dict, Case, Expected]]
-    failed: set[tuple[str, int]]
+    failed: dict[tuple[str, int], dict]  # slot -> its last failed record
     stale: int
 
 
@@ -72,7 +72,7 @@ def select(records: list[dict], cases: list[Case]) -> list[Group]:
     groups = []
     for key, members in setups.items():
         condition = members[0]["context_condition"]
-        latest, errored, stale = {}, set(), set()
+        latest, errored, stale = {}, {}, set()
         for record in sorted(members, key=lambda r: r.get("started_at") or ""):
             case = by_id.get(record["case_id"])
             if case is None:
@@ -84,15 +84,15 @@ def select(records: list[dict], cases: list[Case]) -> list[Group]:
             elif record["error"] is None:
                 latest[slot] = record
             else:
-                errored.add(slot)
+                errored[slot] = record
         rows = [(latest[slot], by_id[slot[0]], expected_for(by_id[slot[0]], condition)) for slot in sorted(latest)]
-        failed = errored - set(latest)
+        failed = {slot: record for slot, record in errored.items() if slot not in latest}
         groups.append(Group(
             id=hashlib.sha256(key.encode("utf-8")).hexdigest()[:8],
             first=members[0],
             rows=rows,
             failed=failed,
-            stale=len(stale - set(latest) - failed),
+            stale=len(stale - set(latest) - set(failed)),
         ))
     return groups
 
@@ -113,14 +113,14 @@ def labels(summary: pd.DataFrame) -> list[str]:
 
 
 def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
-    judged = [(_answer(record), expected) for record, _, expected in rows]
+    judged = [(answer_of(record), expected) for record, _, expected in rows]
     commands = [(a, e) for a, e in judged if e.route == "command"]
     others = [a for a, e in judged if e.route == "other"]
     no_target = [a for a, e in judged if e.accepted() <= set(SPECIAL_TARGETS)]
 
     repeats = defaultdict(list)
     for record, case, _ in rows:
-        repeats[case.id].append(_answer(record))
+        repeats[case.id].append(answer_of(record))
 
     latency = pd.Series(
         [r["latency_ms"] for r, _, _ in rows if r.get("latency_source") == "measured"], dtype=float
@@ -140,17 +140,18 @@ def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
     }
 
 
-def _breakdown(rows: list[tuple[dict, Case, Expected]]) -> list[dict]:
-    buckets = defaultdict(list)
+def buckets(rows: list[tuple[dict, Case, Expected]]) -> list[tuple[tuple[str, str], list[bool]]]:
+    """Right or wrong per (dimension, value), for the breakdown tables."""
+    found = defaultdict(list)
     for record, case, expected in rows:
-        correct = _is_correct(_answer(record), expected)
+        correct = _is_correct(answer_of(record), expected)
         keys = [("tag", tag) for tag in case.tags] + [
             ("screen_type", case.screen_type), ("set", case.case_set),
             ("route", expected.route), ("kind", _kind(expected)),
         ]
         for key in keys:
-            buckets[key].append(correct)
-    return [{"dimension": d, "value": v, "accuracy": _share(flags)} for (d, v), flags in sorted(buckets.items())]
+            found[key].append(correct)
+    return sorted(found.items())
 
 
 def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -168,10 +169,11 @@ def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.Data
             "stale": group.stale,
             "missing": len(case_ids - {case.id for _, case, _ in rows}),
         } | _summarise(rows))
-        breakdown += [head | row for row in _breakdown(rows)]
+        breakdown += [head | {"dimension": d, "value": v, "accuracy": _share(flags)}
+                      for (d, v), flags in buckets(rows)]
 
         for record, case, expected in rows:
-            answer = _answer(record)
+            answer = answer_of(record)
             if _is_correct(answer, expected):
                 continue
             wanted = "|".join(sorted(expected.accepted()))
