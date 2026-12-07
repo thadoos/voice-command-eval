@@ -24,8 +24,10 @@ const SORTS = {
     compare: (a, b) => (a.metrics.latency_p50_ms ?? Infinity) - (b.metrics.latency_p50_ms ?? Infinity) || byModel(a, b) },
 };
 // picked: row keys to show, none meaning all. modes: likewise. boxes: each wide table's [left, top] scroll.
-const state = { view: "results", filter: "all", tag: "", sort: "model",picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
-  scroll: 0, boxes: {}, full: false, pageScroll: 0 };
+// machine and context: Compare's choices, null meaning the default.
+const state = { view: "compare", filter: "all", tag: "", sort: "model",picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
+  scroll: 0, boxes: {}, full: false, pageScroll: 0,
+  machine: null, context: null, column: "accuracy", descending: true, measure: "accuracy", grouping: "tag" };
 
 const TONES = {
   right: { cell: "good", status: "ok", name: "Right", note: "correct" },
@@ -61,8 +63,11 @@ function el(name, props, ...children) {
   return node;
 }
 
-const inModes = (setup) => !state.modes.size || state.modes.has(setup.condition);
-const shownSetups = () => data.setups.filter((setup) => (!state.picked.size || state.picked.has(rowKey(setup))) && inModes(setup))
+// Compare has its own Context select, so the mode toggles do not apply there.
+const onCompare = () => state.view === "compare" && !location.hash.startsWith("#case/");
+const inModes = (setup) => onCompare() || !state.modes.size || state.modes.has(setup.condition);
+const isPicked = (setup) => !state.picked.size || state.picked.has(rowKey(setup));
+const shownSetups = () => data.setups.filter((setup) => isPicked(setup) && inModes(setup))
   .sort(SORTS[state.sort].compare);
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);
 const count = (text) => (typeof text === "string" ? text.split(" ")[0] : text);
@@ -227,26 +232,39 @@ function modeToggles() {
 // withCases: the case filter and tag apply to what is on screen.
 function filterControls(withCases) {
   const many = data.setups.length > 1;
-  const filtering = state.picked.size > 0 || state.modes.size > 0;
+  const compare = onCompare();
+  const selection = compare && compareSelection();
+  const filtering = state.picked.size > 0 || (!compare && state.modes.size > 0);
   const clearable = filtering || (withCases && (state.filter !== "all" || state.tag !== ""));
   // With one setup there is no "Filter models" button to return focus to.
   const refocus = () => (many ? ".filter-open" : state.full ? ".full-exit" : 'input[name="filter"]:checked');
   return [
     many && el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
-    many && modeToggles(),
-    many && el("label", { class: "field" }, "Sort",
+    many && !compare && modeToggles(),
+    many && !compare && el("label", { class: "field" }, "Sort",
       el("select", { id: "sort", onchange: (event) => { state.sort = event.target.value; render("#sort"); } },
         Object.entries(SORTS).map(([value, { name }]) => el("option", { value, selected: value === state.sort }, name)))),
-    filtering && el("p", { class: "compare-filter-hint" }, `Showing ${shownSetups().length} of ${data.setups.length} setups`),
+    compare && selection.setups.length > 0 && [
+      choice("machine", "Machine", selection.machines.map((machine) => [machine, machine]), selection.machine),
+      choice("context", "Context", selection.contexts.map((context) => [context, modeLabel(context)]), selection.context)],
+    filtering && el("p", { class: "compare-filter-hint" },
+      `Showing ${(compare ? selection : { setups: shownSetups() }).setups.length} of ${data.setups.length} setups`),
     clearable && el("button", { type: "button", class: "button button-text button-small",
       onclick: () => {
         state.picked.clear();
-        state.modes.clear();
+        if (!compare) state.modes.clear();
         state.filter = "all";
         state.tag = "";
         render(refocus());
       } }, "Clear filters"),
-  ].filter(Boolean);
+  ].flat().filter(Boolean);
+}
+
+// A labelled select that sets state[key].
+function choice(key, label, options, current) {
+  return el("label", { class: "field" }, label,
+    el("select", { id: key, onchange: (event) => { state[key] = event.target.value; render(`#${key}`); } },
+      options.map(([value, text]) => el("option", { value, selected: value === current }, text))));
 }
 
 function filterBar(withCases) {
@@ -478,6 +496,276 @@ function metricsView() {
     tables];
 }
 
+// Compare: one machine and one context at a time.
+// [value key, column heading, chart option]
+const MEASURES = [
+  ["accuracy", "Correct", "Accuracy"],
+  ["falseActivation", "Wrongly ran", "Wrongly ran"],
+  ["missedCommand", "Missed", "Missed"],
+  ["wrongTarget", "Wrong target", "Wrong target"],
+  ["forcedTarget", "Forced target", "Forced target"],
+  ["latencyP50", "p50", "p50 latency"],
+  ["latencyP95", "p95", "p95 latency"],
+];
+const GROUPINGS = [["tag", "Tag"], ["screen_type", "Screen type"], ["route", "Route"], ["kind", "Target kind"]];
+const BINS = [["<50%", 0], ["50-69%", 50], ["70-79%", 70], ["80-89%", 80], ["90-100%", 90]];
+const isLatency = (key) => key.startsWith("latency");
+// A share as a percentage, a latency in milliseconds, or null.
+const measure = (setup, key) => {
+  const value = setup.values[key];
+  return value === null || isLatency(key) ? value : (100 * value.count) / value.total;
+};
+const measureText = (setup, key) => {
+  const value = setup.values[key];
+  if (value === null) return "n/a";
+  return isLatency(key) ? seconds(value) : `${percent(value.count / value.total)} ${value.count}/${value.total}`;
+};
+
+function compareSelection() {
+  const filtered = data.setups.filter(isPicked);
+  const contexts = unique(filtered.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
+  const context = contexts.includes(state.context) ? state.context : contexts.includes("whole_page") ? "whole_page" : contexts[0];
+  const inContext = filtered.filter((setup) => setup.condition === context);
+  const machineOf = (setup) => setup.hardware ?? "Unknown machine";
+  const machines = unique(inContext.map(machineOf)).sort(natural);
+  const tally = (machine) => inContext.filter((setup) => machineOf(setup) === machine).length;
+  const machine = machines.includes(state.machine) ? state.machine : [...machines].sort((a, b) => tally(b) - tally(a))[0];
+  return { contexts, context, machines, machine, setups: inContext.filter((setup) => machineOf(setup) === machine) };
+}
+
+// Each setup with its label and its line in the size chart. Prompt and temperature appear only where a model repeats.
+function compareEntries(setups) {
+  const tag = (setup) => setup.modelId ?? setup.model;
+  const variant = (setup) => [setup.prompt, setup.temperature !== null && `temp ${setup.temperature}`].filter(Boolean).join(", ");
+  const repeated = (setup) => setups.filter((other) => tag(other) === tag(setup)).length > 1;
+  const named = (setup) => (repeated(setup) && variant(setup) ? `${tag(setup)} (${variant(setup)})` : tag(setup));
+  const names = setups.map(named);
+  return setups.map((setup, index) => {
+    const clash = names.indexOf(names[index]) !== names.lastIndexOf(names[index]);
+    const split = setups.some((other) => other.version === setup.version && repeated(other));
+    const line = [split && variant(setup), clash && setup.model].filter(Boolean).join(", ");
+    return { setup, label: clash ? `${names[index]}, ${setup.label}` : names[index],
+      series: line ? `${setup.version} (${line})` : setup.version };
+  });
+}
+
+// Split so that the page holds no literal web address.
+const SVG_NS = "http:" + "//www.w3.org/2000/svg";
+
+function svg(name, attrs, ...children) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+  node.append(...children.flat());
+  return node;
+}
+
+// Colour and shape follow the version's place among all versions, so filtering never changes them.
+const ALL_VERSIONS = unique(data.setups.map((setup) => setup.version)).sort(natural);
+const SHAPES = [
+  "M-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0z", // circle
+  "M-5-5H5V5H-5z", // square
+  "M0-6.5L6.5 5H-6.5z", // triangle
+  "M0-7L7 0L0 7L-7 0z", // diamond
+  "M0 6.5L6.5-5H-6.5z", // triangle down
+  "M-2-6H2V-2H6V2H2V6H-2V2H-6V-2H-2z", // plus
+  "M0-6.5L6.2-2L3.8 5.3H-3.8L-6.2-2z", // pentagon
+  "M-3.5-6H3.5L7 0L3.5 6H-3.5L-7 0z", // hexagon
+];
+const seriesStyle = (version) => {
+  const index = ALL_VERSIONS.indexOf(version);
+  return { colour: `series-${index % 8}`, shape: SHAPES[(index + Math.floor(index / 8)) % SHAPES.length] };
+};
+
+function mark(version, x, y, title) {
+  const { colour, shape } = seriesStyle(version);
+  return svg("path", { class: `chart-mark ${colour}`, d: shape, transform: `translate(${x} ${y})` }, svg("title", null, title));
+}
+
+const PLOT = { width: 800, height: 440, left: 64, right: 24, top: 16, bottom: 52 };
+const plotRight = PLOT.width - PLOT.right;
+const plotBottom = PLOT.height - PLOT.bottom;
+
+// A linear scale from zero with round ticks.
+function linear(max) {
+  const raw = (max || 1) / 5;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = power * [1, 2, 5, 10].find((factor) => factor * power >= raw);
+  const count = Math.ceil((max || 1) / step);
+  return { max: count * step, ticks: Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12))) };
+}
+
+const PERCENT_AXIS = { max: 100, ticks: [0, 20, 40, 60, 80, 100] };
+const placeY = (value, { min = 0, max }) => plotBottom - ((value - min) / (max - min)) * (plotBottom - PLOT.top);
+
+// Accuracy bunches near the top, so its axis starts just below the lowest value.
+function accuracyAxis(values) {
+  const min = Math.max(0, Math.floor((Math.min(...values) - 5) / 10) * 10);
+  const span = 100 - min;
+  const step = span <= 30 ? 5 : span > 60 ? 20 : 10;
+  // Counted down from the top, so 100 is always labelled.
+  return { min, max: 100, ticks: Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => 100 - i * step).reverse() };
+}
+
+// x and y: { title, ticks: [[position, text]] }.
+function chart(name, x, y, marks) {
+  const text = (attrs, value) => svg("text", attrs, value);
+  const element = svg("svg", { class: "chart", viewBox: `0 0 ${PLOT.width} ${PLOT.height}`, role: "img", "aria-label": name },
+    x.ticks.map(([at, label]) => [svg("line", { class: "chart-grid", x1: at, x2: at, y1: PLOT.top, y2: plotBottom }),
+      text({ x: at, y: plotBottom + 18, "text-anchor": "middle" }, label)]).flat(),
+    y.ticks.map(([at, label]) => [svg("line", { class: "chart-grid", x1: PLOT.left, x2: plotRight, y1: at, y2: at }),
+      text({ x: PLOT.left - 10, y: at + 4, "text-anchor": "end" }, label)]).flat(),
+    text({ class: "chart-title", x: (PLOT.left + plotRight) / 2, y: PLOT.height - 8, "text-anchor": "middle" }, x.title),
+    text({ class: "chart-title", transform: `translate(16 ${(PLOT.top + plotBottom) / 2}) rotate(-90)`, "text-anchor": "middle" }, y.title),
+    marks);
+  return el("div", { class: "chart-card keep-scroll", tabindex: "0", role: "region", "aria-label": name }, element);
+}
+
+// Puts each label beside its dot, moving it up or down until it covers no other label or dot.
+function placeLabels(points) {
+  const taken = points.map(({ x, y }) => [x - 7, y - 7, x + 7, y + 7]);
+  const free = (box) => box[0] >= PLOT.left && box[2] <= PLOT.width && box[1] >= 0 && box[3] <= plotBottom
+    && !taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+  const offsets = [0, ...Array.from({ length: 20 }, (_, i) => [-(i + 1) * 14, (i + 1) * 14]).flat()];
+  return [...points].sort((a, b) => a.y - b.y || a.x - b.x).map((point) => {
+    // An estimate of the text's width at the chart's font size.
+    const width = point.label.length * 7;
+    const at = (dy, side) => {
+      const x = point.x + side * 10;
+      return { x, y: point.y + dy, side, box: [Math.min(x, x + side * width), point.y + dy - 7, Math.max(x, x + side * width), point.y + dy + 7] };
+    };
+    const spot = offsets.flatMap((dy) => [at(dy, 1), at(dy, -1)]).find((candidate) => free(candidate.box)) ?? at(0, 1);
+    taken.push(spot.box);
+    return { point, spot };
+  });
+}
+
+function scatter(entries) {
+  const timed = entries.filter(({ setup }) => setup.values.latencyP50 !== null && setup.values.accuracy !== null);
+  if (!timed.length) return el("p", { class: "empty-state" }, "No latency was measured for these setups.");
+  const latencies = timed.map(({ setup }) => Math.max(setup.values.latencyP50, 1));
+  const steps = Array.from({ length: 8 }, (_, power) => [1, 2, 5].map((factor) => factor * 10 ** power)).flat();
+  const low = [...steps].reverse().find((step) => step <= Math.min(...latencies) / 1.1) ?? 1;
+  const high = steps.find((step) => step >= Math.max(...latencies) * 1.1);
+  const placeX = (ms) => PLOT.left + (Math.log(ms / low) / Math.log(high / low)) * (plotRight - PLOT.left);
+  const yAxis = accuracyAxis(timed.map(({ setup }) => measure(setup, "accuracy")));
+  const points = timed.map(({ setup, label }) => ({ setup, label, x: placeX(Math.max(setup.values.latencyP50, 1)),
+    y: placeY(measure(setup, "accuracy"), yAxis) }));
+  const labelled = placeLabels(points);
+  return chart("Accuracy vs latency",
+    { title: "Typical (p50) latency, ms, log scale", ticks: steps.filter((step) => step >= low && step <= high).map((step) => [placeX(step), String(step)]) },
+    { title: "Accuracy, %", ticks: yAxis.ticks.map((tick) => [placeY(tick, yAxis), String(tick)]) },
+    [
+      ...labelled.filter(({ point, spot }) => Math.abs(spot.y - point.y) > 14)
+        .map(({ point, spot }) => svg("line", { class: "chart-leader", x1: point.x, y1: point.y, x2: spot.x, y2: spot.y })),
+      ...points.map(({ setup, label, x, y }) => mark(setup.version, x, y,
+        `${label}: ${measureText(setup, "accuracy")} correct, p50 ${measureText(setup, "latencyP50")}`)),
+      ...labelled.map(({ point, spot }) => svg("text", { class: "chart-label", x: spot.x, y: spot.y + 4,
+        "text-anchor": spot.side > 0 ? "start" : "end" }, point.label)),
+    ]);
+}
+
+// "1.7b" is 1.7 and "e4b" is 4, in billions of parameters.
+const billions = (setup) => {
+  const found = setup.size.match(/(?:^|-)e?(\d+(?:\.\d+)?)b(?=$|-)/i);
+  return found ? Number(found[1]) : null;
+};
+
+function sizeChart(entries) {
+  const [key, , name] = MEASURES.find(([value]) => value === state.measure);
+  const points = entries.map((entry) => ({ ...entry, size: billions(entry.setup), value: measure(entry.setup, key) }))
+    .filter((point) => point.size !== null && point.value !== null);
+  const controls = el("div", { class: "compare-filter" },
+    choice("measure", "Y axis", MEASURES.map(([value, , text]) => [value, text]), key));
+  if (!points.length) return [controls, el("p", { class: "empty-state" }, "No setup has both a known size and this value.")];
+  const xAxis = linear(Math.max(...points.map((point) => point.size)));
+  const yAxis = isLatency(key) ? linear(Math.max(...points.map((point) => point.value)))
+    : key === "accuracy" ? accuracyAxis(points.map((point) => point.value)) : PERCENT_AXIS;
+  const placeX = (size) => PLOT.left + (size / xAxis.max) * (plotRight - PLOT.left);
+  const lines = unique(points.map((point) => point.series)).sort(natural)
+    .map((series) => points.filter((point) => point.series === series).sort((a, b) => a.size - b.size));
+  return [controls,
+    el("ul", { class: "legend chart-legend" }, lines.map(([first]) => {
+      const { colour, shape } = seriesStyle(first.setup.version);
+      return el("li", { class: "legend-item" },
+        svg("svg", { class: "legend-mark", viewBox: "-8 -8 16 16", "aria-hidden": "true" }, svg("path", { class: colour, d: shape, fill: "currentColor" })),
+        first.series);
+    })),
+    chart(`${name} by model size`,
+      { title: "Model size, billions of parameters", ticks: xAxis.ticks.map((tick) => [placeX(tick), String(tick)]) },
+      { title: isLatency(key) ? `${name}, ms` : `${name}, %`, ticks: yAxis.ticks.map((tick) => [placeY(tick, yAxis), String(tick)]) },
+      [
+        ...lines.map((line) => svg("polyline", { class: `chart-line ${seriesStyle(line[0].setup.version).colour}`,
+          points: line.map((point) => `${placeX(point.size)},${placeY(point.value, yAxis)}`).join(" ") })),
+        ...points.map((point) => mark(point.setup.version, placeX(point.size), placeY(point.value, yAxis),
+          `${point.label}: ${name} ${measureText(point.setup, key)}`)),
+      ])];
+}
+
+// Sorted by the chosen column, with setups that have no value last in either direction.
+function sortEntries(entries) {
+  const direction = state.descending ? -1 : 1;
+  return [...entries].sort((a, b) => {
+    if (state.column === "model") return direction * byModel(a.setup, b.setup);
+    const [x, y] = [a, b].map(({ setup }) => measure(setup, state.column));
+    return (x === null) - (y === null) || direction * (x - y) || byModel(a.setup, b.setup);
+  });
+}
+
+function sortHeading(key, name) {
+  const sorted = state.column === key;
+  return el("th", { scope: "col", "aria-sort": sorted && (state.descending ? "descending" : "ascending") },
+    el("button", { type: "button", class: "sort-button", "data-column": key,
+      onclick: () => {
+        state.descending = sorted ? !state.descending : key === "accuracy";
+        state.column = key;
+        render(`[data-column="${key}"]`);
+      } }, name, el("span", { class: "sort-arrow", "aria-hidden": "true" }, sorted ? (state.descending ? "↓" : "↑") : "")));
+}
+
+const plainTable = (label, className, head, rows) => el("div", { class: "table-wrap plain-wrap keep-scroll", tabindex: "0", role: "region", "aria-label": label },
+  el("table", { class: `plain-table ${className}` }, el("caption", { class: "visually-hidden" }, label),
+    el("thead", null, el("tr", null, head)), el("tbody", null, rows)));
+
+const scoreTable = (entries) => plainTable("Scores by model", "score-table",
+  [sortHeading("model", "Model"), ...MEASURES.map(([key, name]) => sortHeading(key, name))],
+  entries.map(({ setup, label }) => el("tr", null, el("th", { scope: "row" }, label),
+    MEASURES.map(([key]) => el("td", null, measureText(setup, key))))));
+
+function heatmap(entries) {
+  const [dimension, title] = GROUPINGS.find(([value]) => value === state.grouping);
+  const ids = new Set(entries.map(({ setup }) => setup.id));
+  const rows = data.breakdown.filter((row) => row.dimension === dimension && ids.has(row.setup));
+  const values = unique(rows.map((row) => row.value)).sort(natural);
+  const cell = (setup, value) => {
+    const row = rows.find((r) => r.setup === setup.id && r.value === value);
+    if (!row) return el("td", null, "-");
+    const share = Math.round((100 * row.right) / row.total);
+    const bin = BINS.filter(([, from]) => share >= from).length;
+    return el("td", { class: `heat-${bin}` }, el("span", { class: "heat-share" }, `${share}%`),
+      el("span", { class: "heat-count" }, `${row.right}/${row.total}`));
+  };
+  return [
+    el("div", { class: "compare-toolbar" },
+      choice("grouping", "Group by", GROUPINGS, dimension),
+      el("ul", { class: "legend" }, BINS.map(([text], index) => el("li", { class: "legend-item" },
+        el("span", { class: `legend-swatch heat-${index + 1}`, "aria-hidden": "true" }), text)))),
+    plainTable(`Accuracy by ${title.toLowerCase()}`, "heat-table",
+      [el("th", { scope: "col" }, "Model"), ...values.map((value) => el("th", { scope: "col" }, value))],
+      entries.map(({ setup, label }) => el("tr", null, el("th", { scope: "row" }, label), values.map((value) => cell(setup, value)))))];
+}
+
+function compareView() {
+  const { setups } = compareSelection();
+  if (!setups.length) return [filterBar(), el("p", { class: "empty-state" }, "No setups match these filters.")];
+  const entries = sortEntries(compareEntries(setups));
+  const heading = (text) => el("h3", { class: "section-title" }, text);
+  return [filterBar(),
+    heading("Accuracy vs latency"), scatter(entries),
+    heading("Scores"), scoreTable(entries),
+    heading("By model size"), sizeChart(entries),
+    heading("By case group"), heatmap(entries)];
+}
+
 function reply(item, entry, total) {
   const tone = TONES[entry.tone];
   const metric = (name, value) => value !== null && el("div", { class: "metric" }, el("dt", null, name), el("dd", null, value));
@@ -530,7 +818,7 @@ function caseView(item) {
 }
 
 function render(focus) {
-  app.querySelectorAll(".compare-wrap").forEach((box) => {
+  app.querySelectorAll(".compare-wrap, .keep-scroll").forEach((box) => {
     state.boxes[box.getAttribute("aria-label")] = [box.scrollLeft, box.scrollTop];
   });
   const match = location.hash.match(/^#case\/(.+)$/);
@@ -542,16 +830,16 @@ function render(focus) {
       el("h2", { class: "page-title", tabindex: "-1" }, "Compare"),
       el("p", { class: "page-sub" }, `${data.cases.length} cases, ${data.setups.length} setups. Synthetic cases under simulated conditions.`)),
     el("div", { class: "compare-views" },
-      segmented("view", "View", [["results", "Results"], ["metrics", "Metrics"]], state.view, (value) => { state.view = value; })),
-    state.view === "results" ? resultsView() : metricsView()];
+      segmented("view", "View", [["compare", "Compare"], ["results", "Results"], ["metrics", "Metrics"]], state.view, (value) => { state.view = value; })),
+    state.view === "compare" ? compareView() : state.view === "results" ? resultsView() : metricsView()];
 
   const header = !full && el("header", { class: "app-header" }, el("h1", { class: "wordmark" }, "Voice Command Eval"),
     el("span", { class: "header-note" }, `Generated ${data.generated}`));
   app.replaceChildren(...[header, body].flat(Infinity).filter(Boolean));
   // Scroll positions can only be set once the boxes are in the document.
-  app.querySelectorAll(".compare-wrap").forEach((box) => {
+  app.querySelectorAll(".compare-wrap, .keep-scroll").forEach((box) => {
     [box.scrollLeft, box.scrollTop] = state.boxes[box.getAttribute("aria-label")] ?? [0, 0];
-    updateScroller(box);
+    if (box.arrows) updateScroller(box);
   });
   if (focus) app.querySelector(focus)?.focus();
 }

@@ -9,11 +9,13 @@ from pathlib import Path
 import pandas as pd
 
 from vce.cases import Case, Expected, expected_for
-from vce.scoring import answer_of, buckets, labels, select, tone
+from vce.scoring import answer_of, buckets, labels, select, share_flags, tone
 
 ASSETS = Path(__file__).resolve().parent / "report_assets"
 METRICS = ("accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
            "stability", "latency_p50_ms", "latency_p95_ms", "scored", "errors", "stale", "missing")
+SHARES = {"accuracy": "accuracy", "falseActivation": "false_activation", "missedCommand": "missed_command",
+          "wrongTarget": "wrong_target", "forcedTarget": "forced_target"}
 FONTS = (("Figtree Variable", "300 900", "figtree-latin-wght-normal.woff2"),
          ("EB Garamond", "400", "eb-garamond-latin-400-normal.woff2"))
 SEVERITY = {"right": 0, "nothing_run": 1, "wrong_action": 2}
@@ -87,6 +89,15 @@ def _result(case: Case, expected: Expected, scored: list[dict], failed: list[dic
     }
 
 
+def _values(rows: list, summary_row: pd.Series) -> dict:
+    """One setup's scores as numbers, for the charts. A share that applies to nothing is None."""
+    flags = share_flags(rows)
+    shares = {key: {"count": sum(flags[name]), "total": len(flags[name])} if flags[name] else None
+              for key, name in SHARES.items()}
+    return shares | {"latencyP50": _plain(summary_row["latency_p50_ms"]),
+                     "latencyP95": _plain(summary_row["latency_p95_ms"])}
+
+
 def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) -> dict:
     groups = {group.id: group for group in select(records, cases)}
     rows = {row["setup"]: row for _, row in summary.iterrows()}
@@ -112,6 +123,7 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
             "condition": row["context_condition"],
             "metrics": {name: _plain(row[name]) for name in METRICS},
             "accuracyValue": correct / len(group.rows) if group.rows else None,
+            "values": _values(group.rows, row),
             "repeats": row["repeats"],
             "complete": bool(row["complete"]),
         })

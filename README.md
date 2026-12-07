@@ -126,6 +126,7 @@ Each run adds a new log to `runs/` holding only its new calls. Logs are never ed
 
 Open `results/report.html` in a browser. It is a single file, so it can be sent to someone else.
 
+- **Compare** (opens first): one machine and context at a time - accuracy against latency, a sortable score table, scores by model size and accuracy by case group. "Filter models" applies; the "Mode" toggles and "Sort" do not.
 - **Results:** every case against every setup. Click a row for the screen's targets and each raw reply. Filter to misses or disagreements, or by tag.
 - **Metrics:** all scores, and accuracy split by route, target kind, screen type, tag and set.
 - "Filter models" picks which setups are shown, grouped by model family, version, then size and machine. The "Mode" toggles choose which context conditions are shown. "Clear filters" resets the models, mode and case filters.

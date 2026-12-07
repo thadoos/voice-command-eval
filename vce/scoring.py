@@ -112,12 +112,23 @@ def labels(summary: pd.DataFrame) -> list[str]:
             for name, setup in zip(names, summary["setup"])]
 
 
-def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
+def share_flags(rows: list[tuple[dict, Case, Expected]]) -> dict[str, list[bool]]:
+    """Per share metric, one flag for every reply it applies to."""
     judged = [(answer_of(record), expected) for record, _, expected in rows]
     commands = [(a, e) for a, e in judged if e.route == "command"]
     others = [a for a, e in judged if e.route == "other"]
     no_target = [a for a, e in judged if e.accepted() <= set(SPECIAL_TARGETS)]
+    return {
+        "accuracy": [_is_correct(a, e) for a, e in judged],
+        "invalid": [a is None for a, _ in judged],
+        "false_activation": [a is not None and a[0] == "command" for a in others],
+        "missed_command": [a is not None and a[0] == "other" for a, _ in commands],
+        "wrong_target": [a is not None and a[0] == "command" and a[1] not in e.accepted() for a, e in commands],
+        "forced_target": [a is not None and a[1] not in SPECIAL_TARGETS for a in no_target],
+    }
 
+
+def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
     repeats = defaultdict(list)
     for record, case, _ in rows:
         repeats[case.id].append(answer_of(record))
@@ -125,15 +136,7 @@ def _summarise(rows: list[tuple[dict, Case, Expected]]) -> dict:
     latency = pd.Series(
         [r["latency_ms"] for r, _, _ in rows if r.get("latency_source") == "measured"], dtype=float
     )
-    return {
-        "accuracy": _share(_is_correct(a, e) for a, e in judged),
-        "invalid": _share(a is None for a, _ in judged),
-        "false_activation": _share(a is not None and a[0] == "command" for a in others),
-        "missed_command": _share(a is not None and a[0] == "other" for a, _ in commands),
-        "wrong_target": _share(
-            a is not None and a[0] == "command" and a[1] not in e.accepted() for a, e in commands
-        ),
-        "forced_target": _share(a is not None and a[1] not in SPECIAL_TARGETS for a in no_target),
+    return {name: _share(flags) for name, flags in share_flags(rows).items()} | {
         "stability": _share(len(set(answers)) == 1 for answers in repeats.values() if len(answers) > 1),
         "latency_p50_ms": None if latency.empty else round(latency.quantile(0.5)),
         "latency_p95_ms": None if latency.empty else round(latency.quantile(0.95)),

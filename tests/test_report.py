@@ -97,6 +97,25 @@ def test_setups_carry_family_version_and_size(cases):
         assert (entry["family"], entry["version"], entry["size"]) == model_parts(entry["modelId"] or entry["model"])
 
 
+def test_setups_carry_numeric_values(cases):
+    records = [record("k1", "command", "t_b"), record("k2", "command", "t_a"),
+               record("k3", "other", "none", latency_ms=300)]
+    assert data_for(records, cases)["setups"][0]["values"] == {
+        "accuracy": {"count": 1, "total": 3},
+        "falseActivation": {"count": 1, "total": 1},
+        "missedCommand": {"count": 1, "total": 2},
+        "wrongTarget": {"count": 0, "total": 2},
+        "forcedTarget": {"count": 1, "total": 1},
+        "latencyP50": 100,
+        "latencyP95": 280,
+    }
+
+
+def test_values_that_do_not_apply_are_null(cases):
+    values = data_for([record("k1", "command", "t_b", latency_source="none")], cases)["setups"][0]["values"]
+    assert [values[key] for key in ("falseActivation", "forcedTarget", "latencyP50", "latencyP95")] == [None] * 4
+
+
 def test_hostile_output_stays_data(cases):
     page = render_html(data_for([record("k1", "command", "t_b", raw_output=HOSTILE)], cases))
     assert HOSTILE not in page and "<img" not in page
