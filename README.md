@@ -26,7 +26,7 @@ py -3.12 -m venv .venv
 copy .env.example .env
 ```
 
-Set `VCE_HARDWARE` in `.env` to describe the machine. API keys also go in `.env`, which is git-ignored.
+The machine is detected (for example `M3 Pro 18GB`, or the NVIDIA card). To name it yourself, use `--hardware` or `VCE_HARDWARE` in `.env`. API keys also go in `.env`, which is git-ignored.
 
 If you get a connection error, start the model server with `ollama serve`.
 
@@ -40,7 +40,13 @@ Send one case to one model and see the raw reply:
 .venv/bin/python probe.py --model qwen3-8b-local --case c013
 ```
 
-Run models over every case, writing one log per model to `runs/`:
+Run models over every case, writing one log per model to `runs/`. With no `--model`, you pick from a list (`1,3`, `1-3` or `all`):
+
+```bash
+.venv/bin/python run.py
+```
+
+Or name them:
 
 ```bash
 .venv/bin/python run.py --model qwen3-1.7b-local --model qwen3-8b-local
@@ -119,7 +125,11 @@ One case per line in `cases/cases.jsonl`. The browser commands in `cases/host_co
 
 ## Adding a model
 
-1. Add an entry to `models.yaml`. For OpenRouter, set `provider: openrouter`, `base_url: https://openrouter.ai/api/v1` and `api_key_env: OPENROUTER_API_KEY`.
+**Ollama:** `ollama pull <tag>`, then run `run.py` with no `--model` and pick it. It is tried on one case, and its settings are appended to `models.yaml`. A model that cannot give a valid reply, or whose thinking cannot be turned off, is not added.
+
+**Hosted (OpenRouter), by hand:**
+
+1. Add an entry to `models.yaml` with `provider: openrouter`, `base_url: https://openrouter.ai/api/v1` and `api_key_env: OPENROUTER_API_KEY`.
 2. Run `probe.py` and set `logprobs` from the result. If the reply is not valid, try `structured_output: false`. If reasoning is present, adjust `extra_body`.
 
 A prompt too long for the context window must never be scored:
