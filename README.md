@@ -1,0 +1,108 @@
+# voice-command-eval
+
+Measures how well a model routes a spoken utterance on a web page: is it a command, and if so for which target?
+
+Results come from synthetic cases under simulated conditions. They do not support claims about effectiveness for people with ALS/MND.
+
+Background: [brief](docs/brief.md), and [design](docs/superpowers/specs/2026-12-07-voice-command-eval-design.md), which overrides the brief where they differ.
+
+## Setup
+
+Needs Python 3.11 or newer and [Ollama](https://ollama.com) with the models in `models.yaml` pulled.
+
+macOS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+cp .env.example .env
+```
+
+Windows:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+copy .env.example .env
+```
+
+Set `VCE_HARDWARE` in `.env` to describe the machine. API keys also go in `.env`, which is git-ignored.
+
+If you get a connection error, start the model server with `ollama serve`.
+
+## Commands
+
+On Windows, use `.venv\Scripts\python` in place of `.venv/bin/python`.
+
+Send one case to one model and see the raw reply:
+
+```bash
+.venv/bin/python probe.py --model qwen3-8b-local --case c013
+```
+
+Run models over every case, writing one log per model to `runs/`:
+
+```bash
+.venv/bin/python run.py --model qwen3-1.7b-local --model qwen3-8b-local
+```
+
+Score every log, writing tables to `results/` (no model is called):
+
+```bash
+.venv/bin/python score.py
+```
+
+Run the tests:
+
+```bash
+.venv/bin/pytest
+```
+
+### run.py options
+
+| option | default |
+| --- | --- |
+| `--condition` | `whole_page` (also `viewport_only`, `flagged`) |
+| `--repeats` | 1 |
+| `--temperature` | 0 |
+| `--run-id` | a new timestamped id |
+| `--prompt` | `route_v1` |
+| `--cases` | `cases/cases.jsonl` |
+
+To resume an interrupted run, repeat the command with its `--run-id`. Successful calls are skipped and failed ones retried. Resuming is refused if the model, its settings, the temperature or the prompt changed.
+
+## Reading the scores
+
+| column | meaning | out of |
+| --- | --- | --- |
+| `accuracy` | right route and an accepted target | all scored |
+| `invalid` | reply did not follow the schema | all scored |
+| `false_activation` | ran a command when the person did not give one (the worse error) | expected `other` |
+| `missed_command` | ignored a command | expected `command` |
+| `wrong_target` | knew it was a command, picked the wrong target | expected `command` |
+| `forced_target` | picked a target when the answer was `none` or `ambiguous` | those cases |
+| `stability` | same answer on every repeat | cases run 2+ times |
+
+`errors` are calls that failed, `stale` are records whose case has since been edited, and neither is scored. Compare latency only within one machine.
+
+`results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, set, route and target kind.
+
+## Cases
+
+One case per line in `cases/cases.jsonl`. The browser commands in `cases/host_commands.json` are added to every case.
+
+- `expected.route` is `command` or `other`. `other` always has target `none`.
+- `expected.target` is a target id, `none`, `ambiguous`, or a list where any member is right (duplicates that do the same thing).
+- `expected_by_condition` overrides `expected` for a context condition, for example when the target is off screen under `viewport_only`.
+- `review: true` marks a debatable label.
+
+## Adding a model
+
+1. Add an entry to `models.yaml`. For OpenRouter, set `provider: openrouter`, `base_url: https://openrouter.ai/api/v1` and `api_key_env: OPENROUTER_API_KEY`.
+2. Run `probe.py` and set `logprobs` from the result. If the reply is not valid, try `structured_output: false`. If reasoning is present, adjust `extra_body`.
+
+`context_length` (default 4096) must match the server's. A call that uses 90% or more of it is logged as an error, because the prompt may have been cut. Large screens will need `OLLAMA_CONTEXT_LENGTH` raised.
+
+## Confirmed so far
+
+2026-12-07, Ollama 0.40.21, `qwen3:1.7b` and `qwen3:8b` (Q4_K_M): the reply schema is enforced, token log probabilities are returned, and `reasoning_effort: none` turns thinking off.
