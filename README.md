@@ -129,6 +129,7 @@ Open `results/report.html` in a browser. It is a single file, so it can be sent 
 - **Results:** every case against every setup. Click a row for the screen's targets and each raw reply. Filter to misses or disagreements, or by tag.
 - **Metrics:** all scores, and accuracy split by route, target kind, screen type, tag and set.
 - "Filter models" picks which setups are shown, grouped by model family, version, then size and machine. The "Mode" toggles choose which context conditions are shown. "Clear filters" resets the models, mode and case filters.
+- "Sort" orders the columns by model (default), most correct (incomplete setups last) or fastest (times only compare fairly within one machine).
 - Wide tables scroll by dragging, the arrow buttons or Shift + mouse wheel.
 - "Full screen" shows the results table across the whole screen. Press Escape to leave.
 

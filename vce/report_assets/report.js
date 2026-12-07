@@ -11,8 +11,20 @@ const rowKey = (setup) => JSON.stringify([setup.model, setup.hardware, setup.pro
 const MODE_ORDER = ["viewport_only", "whole_page", "flagged"];
 const modeRank = (mode) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
 const modes = unique(data.setups.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
+// A size with no number sorts last. Infinity - Infinity is NaN, which falls through to the next comparison.
+const parameters = (setup) => parseFloat(setup.size.match(/[\d.]+/)?.[0] ?? "Infinity");
+const byModel = (a, b) => a.family.localeCompare(b.family) || natural(a.version, b.version)
+  || parameters(a) - parameters(b) || natural(a.size, b.size) || natural(a.hardware ?? "", b.hardware ?? "")
+  || modeRank(a.condition) - modeRank(b.condition) || natural(a.prompt ?? "", b.prompt ?? "") || (a.temperature ?? 0) - (b.temperature ?? 0);
+const SORTS = {
+  model: { name: "Model", compare: byModel },
+  correct: { name: "Most correct",
+    compare: (a, b) => b.complete - a.complete || (b.accuracyValue ?? -1) - (a.accuracyValue ?? -1) || byModel(a, b) },
+  fastest: { name: "Fastest",
+    compare: (a, b) => (a.metrics.latency_p50_ms ?? Infinity) - (b.metrics.latency_p50_ms ?? Infinity) || byModel(a, b) },
+};
 // picked: row keys to show, none meaning all. modes: likewise. boxes: each wide table's [left, top] scroll.
-const state = { view: "results", filter: "all", tag: "", picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
+const state = { view: "results", filter: "all", tag: "", sort: "model",picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
   scroll: 0, boxes: {}, full: false, pageScroll: 0 };
 
 const TONES = {
@@ -50,7 +62,8 @@ function el(name, props, ...children) {
 }
 
 const inModes = (setup) => !state.modes.size || state.modes.has(setup.condition);
-const shownSetups = () => data.setups.filter((setup) => (!state.picked.size || state.picked.has(rowKey(setup))) && inModes(setup));
+const shownSetups = () => data.setups.filter((setup) => (!state.picked.size || state.picked.has(rowKey(setup))) && inModes(setup))
+  .sort(SORTS[state.sort].compare);
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);
 const count = (text) => (typeof text === "string" ? text.split(" ")[0] : text);
 const seconds = (ms) => (ms === null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`);
@@ -221,6 +234,9 @@ function filterControls(withCases) {
   return [
     many && el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
     many && modeToggles(),
+    many && el("label", { class: "field" }, "Sort",
+      el("select", { id: "sort", onchange: (event) => { state.sort = event.target.value; render("#sort"); } },
+        Object.entries(SORTS).map(([value, { name }]) => el("option", { value, selected: value === state.sort }, name)))),
     filtering && el("p", { class: "compare-filter-hint" }, `Showing ${shownSetups().length} of ${data.setups.length} setups`),
     clearable && el("button", { type: "button", class: "button button-text button-small",
       onclick: () => {
