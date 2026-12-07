@@ -16,3 +16,75 @@
   runs_on: mac
   logprobs: true
   extra_body: {reasoning_effort: none}
+- key: qwen3.8-27b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3.8:27b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: qwen3-30b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3:30b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: gemma4-26b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: gemma4:26b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: gemma4-12b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: gemma4:12b
+  tier: mid
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: qwen3.5-9b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3.5:9b
+  tier: mid
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: gemma4-e4b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: gemma4:e4b
+  tier: mid
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: qwen3-14b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3:14b
+  tier: mid
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: gemma4-31b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: gemma4:31b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
