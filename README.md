@@ -46,7 +46,7 @@ Run models over every case, writing one log per model to `runs/`:
 .venv/bin/python run.py --model qwen3-1.7b-local --model qwen3-8b-local
 ```
 
-Score every log, writing tables to `results/` (no model is called):
+Score every log, writing tables and `results/report.html` (no model is called):
 
 ```bash
 .venv/bin/python score.py
@@ -65,11 +65,32 @@ Run the tests:
 | `--condition` | `whole_page` (also `viewport_only`, `flagged`) |
 | `--repeats` | 1 |
 | `--temperature` | 0 |
-| `--run-id` | a new timestamped id |
+| `--fresh` | off |
 | `--prompt` | `route_v1` |
 | `--cases` | `cases/cases.jsonl` |
 
-To resume an interrupted run, repeat the command with its `--run-id`. Successful calls are skipped and failed ones retried. Resuming is refused if the model, its settings, the temperature or the prompt changed.
+### Reusing results
+
+`run.py` only makes the calls that are missing: new or edited cases, extra repeats, and calls that failed. So running the same command again also resumes an interrupted run. Editing a label needs no rerun, just `score.py`.
+
+Everything for a model is run again if its version or settings, the temperature, the prompt, the context condition, the hardware label or the Ollama version changes. Use `--fresh` to force it, for example for a hosted model that may have changed without notice.
+
+Each run adds a new log to `runs/` holding only its new calls. Logs are never edited.
+
+## The report
+
+Open `results/report.html` in a browser. It is a single file, so it can be sent to someone else.
+
+- **Results:** every case against every setup. Click a row for the screen's targets and each raw reply. Filter to misses or disagreements, or by tag.
+- **Metrics:** all scores, and accuracy split by route, target kind, screen type, tag and set.
+
+| tone | meaning |
+| --- | --- |
+| sage, Right | correct |
+| sand, Nothing run | wrong, but no command would have run |
+| clay, Wrong action | a target would have run that should not have |
+
+A **setup** is one model run one way. "Best" is only given to a setup that has run every case.
 
 ## Reading the scores
 
@@ -83,7 +104,7 @@ To resume an interrupted run, repeat the command with its `--run-id`. Successful
 | `forced_target` | picked a target when the answer was `none` or `ambiguous` | those cases |
 | `stability` | same answer on every repeat | cases run 2+ times |
 
-`errors` are calls that failed, `stale` are records whose case has since been edited, and neither is scored. Compare latency only within one machine.
+One column per setup. `errors` are calls that failed, `stale` are results whose case has since been edited and not rerun, and neither is scored. Compare latency only within one machine.
 
 `results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, set, route and target kind.
 
