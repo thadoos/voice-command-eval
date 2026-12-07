@@ -2,7 +2,9 @@
 // Everything is built with createElement and text nodes: model output is untrusted.
 const data = JSON.parse(document.getElementById("data").textContent);
 const app = document.getElementById("app");
-const state = { view: "results", filter: "all", tag: "", hidden: new Set(), scroll: 0 };
+const models = [...new Set(data.setups.map((setup) => setup.model))];
+// picked: setup ids to show, none meaning all. boxes: each wide table's [left, top] scroll.
+const state = { view: "results", filter: "all", tag: "", picked: new Set(), tab: models[0], scroll: 0, boxes: {}, full: false, pageScroll: 0 };
 
 const TONES = {
   right: { cell: "good", status: "ok", name: "Right", note: "correct" },
@@ -38,7 +40,7 @@ function el(name, props, ...children) {
   return node;
 }
 
-const shownSetups = () => data.setups.filter((setup) => !state.hidden.has(setup.id));
+const shownSetups = () => data.setups.filter((setup) => !state.picked.size || state.picked.has(setup.id));
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);
 const count = (text) => (typeof text === "string" ? text.split(" ")[0] : text);
 const seconds = (ms) => (ms === null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`);
@@ -51,15 +53,173 @@ function segmented(name, label, options, current, choose) {
       el("span", null, text))));
 }
 
-function setupPicks() {
+// The model selector. It lives on the body, outside #app, so render() leaves it open.
+const rail = el("div", { class: "mb-rail", role: "tablist", "aria-orientation": "vertical", "aria-label": "Models" });
+const panel = el("div", { class: "mb-panel", id: "mb-panel", role: "tabpanel", tabindex: "0" });
+const dialog = el("dialog", { class: "panel", "aria-labelledby": "filter-title",
+  onclick: (event) => { if (event.target === dialog) dialog.close(); } },
+  el("div", { class: "panel-header" },
+    el("h2", { id: "filter-title" }, "Filter models"),
+    el("button", { type: "button", class: "button button-quiet", onclick: () => dialog.close() }, "Close")),
+  el("div", { class: "panel-body panel-body-browser" }, el("div", { class: "model-browser" }, rail, panel)));
+document.body.append(dialog);
+let openedAt = "";
+// The opener is re-created by render(), so it is found again by selector.
+dialog.addEventListener("close", () => { if (location.hash === openedAt) app.querySelector(".filter-open")?.focus(); });
+
+function openFilter() {
+  openedAt = location.hash;
+  drawDialog();
+  dialog.showModal();
+}
+
+function selectTab(model) {
+  state.tab = model;
+  drawDialog(`[data-model="${CSS.escape(model)}"]`);
+}
+
+function onRailKey(event) {
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const last = models.length - 1;
+  const step = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+  const to = event.key === "Home" ? 0 : event.key === "End" ? last : (models.indexOf(state.tab) + step + models.length) % models.length;
+  selectTab(models[to]);
+}
+
+function pickRow(setup) {
+  const name = (setup.label.startsWith(setup.model) ? setup.label.slice(setup.model.length) : setup.label).replace(/^[\s,]+/, "");
+  return el("li", null, el("button", { type: "button", class: "mb-pick", "data-setup": setup.id, "aria-pressed": String(state.picked.has(setup.id)),
+    onclick: () => {
+      if (!state.picked.delete(setup.id)) state.picked.add(setup.id);
+      render();
+      drawDialog(`[data-setup="${CSS.escape(setup.id)}"]`);
+    } },
+    el("span", { class: "mb-check", "aria-hidden": "true" }),
+    el("span", { class: "mb-variant-text" },
+      el("span", { class: "mb-variant-name" }, name || setup.condition),
+      el("span", { class: "mb-variant-status" }, `${setup.metrics.accuracy ?? "-"}, ${setup.metrics.scored} replies scored`))));
+}
+
+function drawDialog(focus) {
+  rail.replaceChildren(...models.map((model, index) => {
+    const picked = data.setups.filter((setup) => setup.model === model && state.picked.has(setup.id)).length;
+    const selected = model === state.tab;
+    return el("button", { type: "button", class: "mb-tab", role: "tab", id: `mb-tab-${index}`, "data-model": model,
+      "aria-selected": String(selected), "aria-controls": "mb-panel", tabindex: selected ? "0" : "-1",
+      onclick: () => selectTab(model), onkeydown: onRailKey },
+      el("span", { class: "mb-tab-label" }, model),
+      picked > 0 && el("span", { class: "mb-badge", "aria-label": `${picked} selected` }, String(picked)));
+  }));
+  panel.setAttribute("aria-labelledby", `mb-tab-${models.indexOf(state.tab)}`);
+  panel.replaceChildren(
+    el("p", { class: "muted" }, "Pick the ones to compare. With none picked, all are shown."),
+    el("ul", { class: "mb-variants" }, data.setups.filter((setup) => setup.model === state.tab).map(pickRow)));
+  if (focus) dialog.querySelector(focus)?.focus();
+}
+
+function filterControls() {
   if (data.setups.length < 2) return null;
-  return el("div", { class: "setup-picks", role: "group", "aria-label": "Setups to show" }, data.setups.map((setup) =>
-    el("button", { type: "button", class: "mb-pick", "data-setup": setup.id, "aria-pressed": String(!state.hidden.has(setup.id)),
-      onclick: () => {
-        if (!state.hidden.delete(setup.id)) state.hidden.add(setup.id);
-        render(`button[data-setup="${setup.id}"]`);
-      } },
-      el("span", { class: "mb-check", "aria-hidden": "true" }), el("span", null, setup.label))));
+  const filtering = state.picked.size > 0;
+  return [
+    el("button", { type: "button", class: "button button-small filter-open", "aria-haspopup": "dialog", onclick: openFilter }, "Filter models"),
+    filtering && el("p", { class: "compare-filter-hint" }, `Showing ${shownSetups().length} of ${data.setups.length} setups`),
+    filtering && el("button", { type: "button", class: "button button-text button-small",
+      onclick: () => { state.picked.clear(); render(".filter-open"); } }, "Show all"),
+  ];
+}
+
+const filterBar = () => data.setups.length > 1 && el("div", { class: "compare-filter" }, filterControls());
+
+// Drag with a mouse to pan. Touch scrolls natively and is left alone.
+function dragToPan(box) {
+  let start = null;
+  let dragged = false;
+  const end = () => {
+    start = null;
+    box.classList.remove("is-dragging");
+    // The click that ends a drag arrives before this runs.
+    setTimeout(() => { dragged = false; });
+  };
+  box.addEventListener("pointerdown", (event) => {
+    dragged = false;
+    start = null;
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    if (box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight) return;
+    const edge = box.getBoundingClientRect();
+    // Presses on the box's own scrollbars are not drags.
+    if (event.clientX - edge.left - box.clientLeft >= box.clientWidth || event.clientY - edge.top - box.clientTop >= box.clientHeight) return;
+    start = { x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop };
+  });
+  box.addEventListener("pointermove", (event) => {
+    if (!start) return;
+    if (!(event.buttons & 1)) return end();
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    if (!dragged) {
+      if (Math.hypot(x, y) < 4) return;
+      dragged = true;
+      box.setPointerCapture(event.pointerId);
+      box.classList.add("is-dragging");
+      window.getSelection().removeAllRanges();
+    }
+    box.scrollLeft = start.left - x;
+    box.scrollTop = start.top - y;
+  });
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+  box.addEventListener("dragstart", (event) => event.preventDefault());
+  box.addEventListener("click", (event) => {
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+
+function updateScroller(box) {
+  const [left, right] = box.arrows;
+  const max = box.scrollWidth - box.clientWidth;
+  const focused = document.activeElement;
+  left.hidden = right.hidden = max <= 1;
+  left.disabled = box.scrollLeft <= 1;
+  right.disabled = box.scrollLeft >= max - 1;
+  if (focused === left && left.disabled) right.focus();
+  if (focused === right && right.disabled) left.focus();
+  // Keeps a focused link from hiding under the fixed header row.
+  box.style.scrollPaddingTop = `${box.querySelector("thead").offsetHeight}px`;
+}
+
+const updateScrollers = () => app.querySelectorAll(".compare-wrap").forEach(updateScroller);
+
+function wideTable(label, table) {
+  const box = el("div", { class: "table-wrap compare-wrap", tabindex: "0", role: "region", "aria-label": label,
+    onscroll: () => updateScroller(box) }, table);
+  const arrow = (direction, name, glyph) => el("button", { type: "button", class: "button button-small", "aria-label": name,
+    onclick: () => box.scrollBy({ left: direction * (box.querySelector("thead .col-model")?.offsetWidth ?? 180),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }) }, glyph);
+  box.arrows = [arrow(-1, "Scroll left", "←"), arrow(1, "Scroll right", "→")];
+  dragToPan(box);
+  return box;
+}
+
+function enterFull() {
+  state.full = true;
+  state.pageScroll = window.scrollY;
+  document.documentElement.requestFullscreen?.()?.catch(() => {});
+  render(".full-exit");
+}
+
+function leaveFull() {
+  if (!state.full) return;
+  state.full = false;
+  if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {});
+  if (location.hash.startsWith("#case/")) {
+    state.scroll = state.pageScroll;
+    render();
+  } else {
+    render(".full-open");
+    window.scrollTo(0, state.pageScroll);
+  }
 }
 
 function visibleCases(setups) {
@@ -105,12 +265,44 @@ function openCase(id) {
   location.hash = `case/${id}`;
 }
 
-function resultsView() {
-  const setups = shownSetups();
+function resultsTable(setups, cases) {
   const complete = setups.filter((setup) => setup.complete && setup.accuracyValue !== null);
   const top = Math.max(...complete.map((setup) => setup.accuracyValue));
   const isBest = (setup) => complete.length > 1 && complete.includes(setup) && setup.accuracyValue === top;
+  return wideTable("Results by case", el("table", { class: "compare-table" },
+    el("caption", { class: "visually-hidden" }, "Each setup's answer to each case"),
+    el("thead", null, el("tr", null, el("th", { scope: "col", class: "col-clip" }, "Case"),
+      setups.map((setup) => modelHead(setup, isBest(setup))))),
+    el("tbody", null, cases.map((item) =>
+      el("tr", { class: "compare-row", onclick: (event) => { if (!event.target.closest("a")) openCase(item.id); } },
+        el("th", { scope: "row", class: "col-clip" },
+          el("a", { class: "clip-link", href: `#case/${item.id}`, onclick: () => { state.scroll = window.scrollY; } },
+            `"${item.utterance}"`),
+          el("span", { class: "clip-duration" },
+            `Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}`),
+          el("span", { class: "clip-tags" }, el("span", { class: "tag" }, item.screen),
+            item.review && el("span", { class: "tag" }, "debatable label"))),
+        setups.map((setup) => resultCell(item.results[setup.id])))))));
+}
+
+const noCases = (cases) => cases.length === 0 && el("p", { class: "empty-state" }, "No cases match these filters.");
+
+function fullView() {
+  const setups = shownSetups();
   const cases = visibleCases(setups);
+  const box = resultsTable(setups, cases);
+  return el("div", { class: "full" },
+    el("div", { class: "full-bar" }, filterControls(),
+      el("div", { class: "scroll-bar" }, box.arrows,
+        el("button", { type: "button", class: "button button-small full-exit", onclick: leaveFull }, "Exit full screen"))),
+    noCases(cases),
+    box);
+}
+
+function resultsView() {
+  const setups = shownSetups();
+  const cases = visibleCases(setups);
+  const box = resultsTable(setups, cases);
   const tags = [...new Set(data.cases.flatMap((item) => item.tags))].sort();
 
   const toolbar = el("div", { class: "compare-toolbar" },
@@ -128,38 +320,22 @@ function resultsView() {
         el("span", { class: "legend-name" }, TONES[key].name),
         el("span", { class: "legend-range" }, TONES[key].note)))));
 
-  if (!setups.length) return [toolbar, setupPicks(), el("p", { class: "empty-state" }, "No setups are shown. Pick one above.")];
-
-  const table = el("table", { class: "compare-table" },
-    el("caption", { class: "visually-hidden" }, "Each setup's answer to each case"),
-    el("thead", null, el("tr", null, el("th", { scope: "col", class: "col-clip" }, "Case"),
-      setups.map((setup) => modelHead(setup, isBest(setup))))),
-    el("tbody", null, cases.map((item) =>
-      el("tr", { class: "compare-row", onclick: (event) => { if (!event.target.closest("a")) openCase(item.id); } },
-        el("th", { scope: "row", class: "col-clip" },
-          el("a", { class: "clip-link", href: `#case/${item.id}`, onclick: () => { state.scroll = window.scrollY; } },
-            `"${item.utterance}"`),
-          el("span", { class: "clip-duration" },
-            `Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}`),
-          el("span", { class: "clip-tags" }, el("span", { class: "tag" }, item.screen),
-            item.review && el("span", { class: "tag" }, "debatable label"))),
-        setups.map((setup) => resultCell(item.results[setup.id]))))));
-
-  return [toolbar, setupPicks(),
-    cases.length === 0 && el("p", { class: "empty-state" }, "No cases match these filters."),
-    el("div", { class: "table-wrap compare-wrap", tabindex: "0", role: "region", "aria-label": "Results by case" }, table)];
+  return [toolbar, filterBar(), noCases(cases),
+    el("div", { class: "scroll-bar" }, box.arrows,
+      el("button", { type: "button", class: "button button-small full-open", onclick: enterFull }, "Full screen")),
+    box];
 }
 
 function metricsTable(label, first, rows) {
   const setups = shownSetups();
-  return el("div", { class: "table-wrap compare-wrap", tabindex: "0", role: "region", "aria-label": label },
-    el("table", { class: "compare-table metrics-table" },
-      el("caption", { class: "visually-hidden" }, label),
-      el("thead", null, el("tr", null, el("th", { scope: "col", class: "col-clip" }, first),
-        setups.map((setup) => el("th", { scope: "col", class: "col-model" }, el("span", { class: "model-head-name" }, setup.label))))),
-      el("tbody", null, rows.map(([name, cell]) => el("tr", null,
-        el("th", { scope: "row", class: "col-clip" }, name),
-        setups.map((setup) => el("td", null, cell(setup))))))));
+  const box = wideTable(label, el("table", { class: "compare-table metrics-table" },
+    el("caption", { class: "visually-hidden" }, label),
+    el("thead", null, el("tr", null, el("th", { scope: "col", class: "col-clip" }, first),
+      setups.map((setup) => el("th", { scope: "col", class: "col-model" }, el("span", { class: "model-head-name" }, setup.label))))),
+    el("tbody", null, rows.map(([name, cell]) => el("tr", null,
+      el("th", { scope: "row", class: "col-clip" }, name),
+      setups.map((setup) => el("td", null, cell(setup))))))));
+  return [el("div", { class: "scroll-bar" }, box.arrows), box];
 }
 
 function metricsView() {
@@ -172,7 +348,7 @@ function metricsView() {
         return row ? `${row.right}/${row.total} (${percent(row.right / row.total)})` : "-";
       }]))];
   });
-  return [setupPicks(),
+  return [filterBar(),
     metricsTable("All scores", "Score", METRIC_ROWS.map(([key, name]) => [name, (setup) => setup.metrics[key] ?? "-"])),
     tables];
 }
@@ -229,9 +405,14 @@ function caseView(item) {
 }
 
 function render(focus) {
+  app.querySelectorAll(".compare-wrap").forEach((box) => {
+    state.boxes[box.getAttribute("aria-label")] = [box.scrollLeft, box.scrollTop];
+  });
   const match = location.hash.match(/^#case\/(.+)$/);
   const item = match && data.cases.find((c) => c.id === decodeURIComponent(match[1]));
-  const body = item ? caseView(item) : [
+  const full = state.full && !item;
+  document.documentElement.classList.toggle("is-full", full);
+  const body = full ? [fullView()] : item ? caseView(item) : [
     el("div", { class: "page-intro" },
       el("h2", { class: "page-title", tabindex: "-1" }, "Compare"),
       el("p", { class: "page-sub" }, `${data.cases.length} cases, ${data.setups.length} setups. Synthetic cases under simulated conditions.`)),
@@ -239,15 +420,27 @@ function render(focus) {
       segmented("view", "View", [["results", "Results"], ["metrics", "Metrics"]], state.view, (value) => { state.view = value; })),
     state.view === "results" ? resultsView() : metricsView()];
 
-  app.replaceChildren(
-    el("header", { class: "app-header" }, el("h1", { class: "wordmark" }, "Voice Command Eval"),
-      el("span", { class: "header-note" }, `Generated ${data.generated}`)),
-    ...body.flat(Infinity).filter(Boolean));
+  const header = !full && el("header", { class: "app-header" }, el("h1", { class: "wordmark" }, "Voice Command Eval"),
+    el("span", { class: "header-note" }, `Generated ${data.generated}`));
+  app.replaceChildren(...[header, body].flat(Infinity).filter(Boolean));
+  // Scroll positions can only be set once the boxes are in the document.
+  app.querySelectorAll(".compare-wrap").forEach((box) => {
+    [box.scrollLeft, box.scrollTop] = state.boxes[box.getAttribute("aria-label")] ?? [0, 0];
+    updateScroller(box);
+  });
   if (focus) app.querySelector(focus)?.focus();
 }
 
 window.addEventListener("hashchange", () => {
-  render(".page-title");
+  if (dialog.open) dialog.close();
+  render(".page-title, .full-exit");
   window.scrollTo(0, location.hash.startsWith("#case/") ? 0 : state.scroll);
 });
+window.addEventListener("resize", updateScrollers);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) leaveFull(); });
+// Only for when the browser did not grant full screen; otherwise it handles Escape itself.
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !dialog.open && !document.fullscreenElement && document.documentElement.classList.contains("is-full")) leaveFull();
+});
 render();
+document.fonts.ready.then(updateScrollers);
