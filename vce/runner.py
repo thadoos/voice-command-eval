@@ -2,8 +2,9 @@
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
-from vce.adapters import CallResult, openai_chat
+from vce.adapters import CallResult, build_request, openai_chat, request_sha
 from vce.cases import Case, input_hash
 from vce.models import ModelConfig
 from vce.prompt import load_prompt, prompt_sha
@@ -30,25 +31,35 @@ def setup_for(model: ModelConfig, *, condition: str, temperature: float, prompt_
     }
 
 
-def pending_calls(cases: list[Case], setup: dict, runs_dir: Path, repeats: int,
-                  fresh: bool = False) -> list[tuple[Case, int, str]]:
-    """(case, repeat, input hash) for every call with no successful record yet."""
+class Call(NamedTuple):
+    case: Case
+    repeat: int
+    input_hash: str  # what the model sees of the case, for spotting edited cases when scoring
+    request_sha: str  # the whole request, for deciding whether an earlier result can be reused
+
+
+def pending_calls(model: ModelConfig, cases: list[Case], setup: dict, runs_dir: Path, repeats: int,
+                  prompt_version: str, fresh: bool = False) -> list[Call]:
+    """Every call with no successful record of the same setup and request."""
     done = set()
     if not fresh:
         wanted = setup_of(setup)
-        done = {(r["case_id"], r["repeat"], r["input_hash"])
+        done = {(r["case_id"], r["repeat"], r.get("request_sha"))
                 for r in read_all(Path(runs_dir).glob("*.jsonl"))
                 if r.get("error") is None and setup_of(r) == wanted}
+    system_prompt = load_prompt(prompt_version)
+    condition = setup["context_condition"]
     pending = []
     for repeat in range(repeats):
         for case in cases:
-            fingerprint = input_hash(case, setup["context_condition"])
-            if (case.id, repeat, fingerprint) not in done:
-                pending.append((case, repeat, fingerprint))
+            request = build_request(model, system_prompt, case, condition, setup["temperature"], repeat)
+            sha = request_sha(model, request)
+            if (case.id, repeat, sha) not in done:
+                pending.append(Call(case, repeat, input_hash(case, condition), sha))
     return pending
 
 
-def run_calls(model: ModelConfig, client, calls: list[tuple[Case, int, str]], *, setup: dict, run_id: str,
+def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run_id: str,
               runs_dir: Path, prompt_version: str, info: dict, blocked: dict[str, str] | None = None,
               call=openai_chat) -> Path | None:
     """Log the calls to a new file, runs_dir/<run_id>_<model key>.jsonl. Nothing to do, no file.
@@ -61,7 +72,7 @@ def run_calls(model: ModelConfig, client, calls: list[tuple[Case, int, str]], *,
     path = Path(runs_dir) / f"{run_id}_{model.key}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as file:
-        for number, (case, repeat, fingerprint) in enumerate(calls, 1):
+        for number, (case, repeat, fingerprint, sha) in enumerate(calls, 1):
             started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             if blocked and case.id in blocked:
                 result = CallResult(error=blocked[case.id])
@@ -78,6 +89,7 @@ def run_calls(model: ModelConfig, client, calls: list[tuple[Case, int, str]], *,
                 "seed": repeat,
                 "prompt_version": prompt_version,
                 "input_hash": fingerprint,
+                "request_sha": sha,
                 "context_length": info.get("context_length") or model.context_length,
                 "started_at": started_at,
                 "latency_ms": result.latency_ms,

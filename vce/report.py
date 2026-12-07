@@ -100,7 +100,8 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
             "condition": row["context_condition"],
             "metrics": {name: _plain(row[name]) for name in METRICS},
             "accuracyValue": correct / len(group.rows) if group.rows else None,
-            "complete": row["missing"] == 0 and row["errors"] == 0,
+            "repeats": row["repeats"],
+            "complete": bool(row["complete"]),
         })
         for case in cases:
             scored = [record for record, c, _ in group.rows if c.id == case.id]

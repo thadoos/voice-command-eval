@@ -66,7 +66,7 @@ function visibleCases(setups) {
   return data.cases.filter((item) => {
     if (state.tag && !item.tags.includes(state.tag)) return false;
     const results = setups.map((setup) => item.results[setup.id]).filter(Boolean);
-    if (state.filter === "misses") return results.some((result) => result.tone !== "right");
+    if (state.filter === "misses") return results.some((result) => result.tone !== "right" || result.right < result.total);
     if (state.filter === "disagreements") return new Set(results.map((result) => result.key)).size > 1;
     return true;
   });
@@ -76,6 +76,8 @@ function modelHead(setup, best) {
   const m = setup.metrics;
   const problems = [["errors", "failed"], ["stale", "out of date"], ["missing", "not run"]]
     .filter(([key]) => m[key]).map(([key, text]) => `${m[key]} ${text}`);
+  const repeats = setup.repeats.includes("-") ? `uneven repeats (${setup.repeats})`
+    : Number(setup.repeats) > 1 ? `${setup.repeats} repeats` : null;
   const stats = [`${count(m.false_activation)} wrongly ran`, `${count(m.missed_command)} missed`,
     `${count(m.wrong_target)} wrong target`, m.latency_p50_ms === null ? null : `${seconds(m.latency_p50_ms)} typical`];
   return el("th", { scope: "col", class: best ? "col-model is-best" : "col-model" },
@@ -86,7 +88,7 @@ function modelHead(setup, best) {
         el("span", { class: "model-head-mean-label" }, " correct")),
       best && el("span", { class: "best-badge" }, "Best", el("span", { class: "visually-hidden" }, " (most correct)"))),
     el("span", { class: "model-head-stats" }, stats.filter(Boolean).map((text) => el("span", { class: "model-head-stat" }, text))),
-    el("span", { class: "model-head-runs" }, [`${m.scored} scored`, ...problems].join(", ")));
+    el("span", { class: "model-head-runs" }, [`${m.scored} scored`, repeats, ...problems].filter(Boolean).join(", ")));
 }
 
 function resultCell(result) {

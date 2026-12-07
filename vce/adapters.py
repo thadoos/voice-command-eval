@@ -1,4 +1,6 @@
 """One function per way of calling a model."""
+import hashlib
+import json
 import time
 from dataclasses import dataclass
 
@@ -26,10 +28,9 @@ class CallResult:
     error: str | None = None
 
 
-def openai_chat(client, model: ModelConfig, system_prompt: str, case: Case, condition: str,
-                temperature: float, seed: int, sleep=time.sleep) -> CallResult:
-    """Call an OpenAI-style endpoint. Failures are returned in `error`, never raised."""
-    target_ids = [t.id for t in targets_for(case, condition)]
+def build_request(model: ModelConfig, system_prompt: str, case: Case, condition: str,
+                  temperature: float, seed: int) -> dict:
+    """Exactly what is sent for one call."""
     request = {
         "model": model.model,
         "messages": build_messages(system_prompt, case, condition),
@@ -39,12 +40,25 @@ def openai_chat(client, model: ModelConfig, system_prompt: str, case: Case, cond
         "extra_body": model.extra_body,
     }
     if model.structured_output:
-        request["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "route", "schema": build_schema(target_ids)},
-        }
+        schema = build_schema([t.id for t in targets_for(case, condition)])
+        request["response_format"] = {"type": "json_schema", "json_schema": {"name": "route", "schema": schema}}
     if model.logprobs is not False:
         request |= {"logprobs": True, "top_logprobs": 5}
+    return request
+
+
+def request_sha(model: ModelConfig, request: dict) -> str:
+    """Fingerprint of a call, so an earlier result is only reused for the very same request."""
+    # Keys are not sorted: the order of schema properties and message fields can change a reply.
+    blob = json.dumps([model.base_url, request])
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def openai_chat(client, model: ModelConfig, system_prompt: str, case: Case, condition: str,
+                temperature: float, seed: int, sleep=time.sleep) -> CallResult:
+    """Call an OpenAI-style endpoint. Failures are returned in `error`, never raised."""
+    target_ids = [t.id for t in targets_for(case, condition)]
+    request = build_request(model, system_prompt, case, condition, temperature, seed)
 
     waits = iter(BACKOFF_SECONDS)
     while True:

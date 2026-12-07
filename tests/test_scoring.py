@@ -44,7 +44,7 @@ def test_known_answers(cases):
 
 def test_stale_and_error_records_excluded(cases):
     row = score([record("k1", "command", "t_a", input_hash="old"), record("k2", error="down")], cases)[0].iloc[0]
-    assert (row["stale"], row["errors"], row["missing"], row["accuracy"]) == (1, 1, 6, "n/a")
+    assert (row["stale"], row["errors"], row["missing"], row["accuracy"]) == (1, 1, 4, "n/a")
 
 
 def test_stability(cases):
@@ -91,3 +91,18 @@ def test_labels_name_what_differs(cases):
 ])
 def test_tone(answer, expected, wanted):
     assert tone(answer, Expected(route=expected[0], target=expected[1])) == wanted
+
+
+def all_cases(**over):
+    return [record(i, "other", "none", **over) for i in ("k1", "k2", "k3", "k4", "k5", "k6")]
+
+
+@pytest.mark.parametrize("extra,repeats,complete", [
+    ([], "1", True),
+    (all_cases(repeat=1), "2", True),
+    ([record("k1", "other", "none", repeat=1)], "1-2", False),
+    ([record("k1", error="down", repeat=1)], "1", False),
+])
+def test_complete_needs_even_repeats_and_no_failures(cases, extra, repeats, complete):
+    row = score(all_cases() + extra, cases)[0].iloc[0]
+    assert (row["repeats"], row["complete"]) == (repeats, complete)

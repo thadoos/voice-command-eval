@@ -1,6 +1,6 @@
 """Judge run records against the cases. Reads logs only and never calls a model."""
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import pandas as pd
@@ -10,7 +10,7 @@ from vce.records import setup_of
 
 GROUP = ("setup", "model_key", "context_condition")
 SUMMARY_COLUMNS = [
-    *GROUP, "temperature", "prompt_version", "hardware", "scored", "errors", "stale", "missing",
+    *GROUP, "temperature", "prompt_version", "hardware", "scored", "errors", "stale", "missing", "repeats", "complete",
     "accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
     "stability", "latency_p50_ms", "latency_p95_ms",
 ]
@@ -59,7 +59,7 @@ class Group:
     first: dict
     rows: list[tuple[dict, Case, Expected]]
     failed: dict[tuple[str, int], dict]  # slot -> its last failed record
-    stale: int
+    stale: set[tuple[str, int]]  # slots whose only results predate an edit to the case
 
 
 def select(records: list[dict], cases: list[Case]) -> list[Group]:
@@ -92,7 +92,7 @@ def select(records: list[dict], cases: list[Case]) -> list[Group]:
             first=members[0],
             rows=rows,
             failed=failed,
-            stale=len(stale - set(latest) - set(failed)),
+            stale=stale - set(latest) - set(failed),
         ))
     return groups
 
@@ -161,13 +161,21 @@ def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.Data
     for group in select(records, cases):
         head = {"setup": group.id} | {key: group.first[key] for key in GROUP[1:]}
         rows = group.rows
+        # "Missing" means never attempted: failed and out-of-date cases have their own columns.
+        attempted = {case.id for _, case, _ in rows} | {case_id for case_id, _ in [*group.failed, *group.stale]}
+        missing = len(case_ids - attempted)
+        per_case = Counter(case.id for _, case, _ in rows)
+        low, high = min(per_case.values(), default=0), max(per_case.values(), default=0)
         summary.append(head | {
             key: group.first.get(key) for key in ("temperature", "prompt_version", "hardware")
         } | {
             "scored": len(rows),
             "errors": len(group.failed),
-            "stale": group.stale,
-            "missing": len(case_ids - {case.id for _, case, _ in rows}),
+            "stale": len(group.stale),
+            "missing": missing,
+            "repeats": str(low) if low == high else f"{low}-{high}",
+            # Only a complete setup can be compared fairly with another.
+            "complete": not (group.failed or group.stale) and set(per_case) == case_ids and low == high,
         } | _summarise(rows))
         breakdown += [head | {"dimension": d, "value": v, "accuracy": _share(flags)}
                       for (d, v), flags in buckets(rows)]

@@ -53,6 +53,21 @@ def _ollama_root(model: ModelConfig) -> str:
     return model.base_url.rstrip("/").removesuffix("/v1")
 
 
+def unavailable(model: ModelConfig, info: dict) -> str | None:
+    """Why nothing can be run with this model, from its server_info. Only Ollama can be asked."""
+    if model.provider != "ollama":
+        return None
+    if info["server_version"] is None:
+        return f"cannot reach Ollama at {model.base_url}. Start it with: ollama serve"
+    if info["model_digest"] is None:
+        return f"{model.model} is not pulled. Pull it with: ollama pull {model.model}"
+    return None
+
+
+def _is_model(listed: str, wanted: str) -> bool:
+    return listed == wanted or listed == f"{wanted}:latest"
+
+
 def oversized_prompt(model: ModelConfig, messages: list[dict], transport=None) -> str | None:
     """Why this prompt cannot be trusted to arrive whole, or None if it fits.
 
@@ -90,12 +105,14 @@ def server_info(model: ModelConfig, transport=None) -> dict:
         with httpx2.Client(base_url=_ollama_root(model), timeout=10, transport=transport) as http:
             info["server_version"] = http.get("/api/version").raise_for_status().json().get("version")
             tags = http.get("/api/tags").raise_for_status().json().get("models", [])
-            info["model_digest"] = next((t["digest"] for t in tags if t["name"] == model.model), None)
+            info["model_digest"] = next((t["digest"] for t in tags if _is_model(t["name"], model.model)), None)
+            if info["model_digest"] is None:  # not pulled: unavailable() says so
+                return info
             shown = http.post("/api/show", json={"model": model.model}).raise_for_status().json()
             info["quantisation"] = shown.get("details", {}).get("quantization_level") or model.quantisation
             loaded = http.get("/api/ps").raise_for_status().json().get("models", [])
             info["context_length"] = next(
-                (m.get("context_length") for m in loaded if m["name"] == model.model), None
+                (m.get("context_length") for m in loaded if _is_model(m["name"], model.model)), None
             )
     except (httpx2.HTTPError, ValueError) as error:
         print(f"warning: could not read server info for {model.key}: {error}")

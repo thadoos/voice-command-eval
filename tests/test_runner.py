@@ -30,7 +30,7 @@ def lab(tmp_path, case_dict):
                 run_id=None, temperature=0.0, hardware="test", info=INFO):
             setup = setup_for(model, condition="whole_page", temperature=temperature,
                               prompt_version="route_v1", hardware=hardware, info=info)
-            pending = pending_calls(cases or self.cases, setup, tmp_path, repeats, fresh)
+            pending = pending_calls(model, cases or self.cases, setup, tmp_path, repeats, "route_v1", fresh)
             calls = []
 
             def call(client, model, system, case, *args, **kwargs):
@@ -125,3 +125,17 @@ def test_blocked_case_is_logged_without_calling(lab):
 def test_server_context_length_is_recorded(lab):
     path, _ = lab.run(info=INFO | {"context_length": 8192})
     assert read_records(path)[0]["context_length"] == 8192
+
+
+@pytest.mark.parametrize("change", [{"logprobs": False}, {"base_url": "http://elsewhere/v1"}])
+def test_a_different_request_calls_everything(lab, change):
+    lab.run()
+    _, calls = lab.run(model=MODEL.model_copy(update=change))
+    assert calls == ["x1", "x2"]
+
+
+def test_a_changed_request_layout_calls_everything(lab, monkeypatch):
+    lab.run()
+    monkeypatch.setattr("vce.adapters.build_messages", lambda *args: [{"role": "user", "content": "new layout"}])
+    _, calls = lab.run()
+    assert calls == ["x1", "x2"]

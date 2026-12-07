@@ -71,7 +71,7 @@ Run the tests:
 
 ### Reusing results
 
-`run.py` only makes the calls that are missing: new or edited cases, extra repeats, and calls that failed. So running the same command again also resumes an interrupted run. Editing a label needs no rerun, just `score.py`.
+`run.py` only makes the calls that are missing: new or edited cases, extra repeats, and calls that failed. A result is only reused for exactly the same request. A model that cannot be reached is skipped. So running the same command again also resumes an interrupted run. Editing a label needs no rerun, just `score.py`.
 
 Everything for a model is run again if its version or settings, the temperature, the prompt, the context condition, the hardware label or the Ollama version changes. Use `--fresh` to force it, for example for a hosted model that may have changed without notice.
 
@@ -90,7 +90,7 @@ Open `results/report.html` in a browser. It is a single file, so it can be sent 
 | sand, Nothing run | wrong, but no command would have run |
 | clay, Wrong action | a target would have run that should not have |
 
-A **setup** is one model run one way. "Best" is only given to a setup that has run every case.
+A **setup** is one model run one way. "Best" is only given to a setup that has run every case, with no failures and the same number of repeats each.
 
 ## Reading the scores
 
@@ -104,7 +104,7 @@ A **setup** is one model run one way. "Best" is only given to a setup that has r
 | `forced_target` | picked a target when the answer was `none` or `ambiguous` | those cases |
 | `stability` | same answer on every repeat | cases run 2+ times |
 
-One column per setup. `errors` are calls that failed, `stale` are results whose case has since been edited and not rerun, and neither is scored. Compare latency only within one machine.
+One column per setup. `errors` are calls that failed, `stale` are results whose case has since been edited and not rerun, and neither is scored. `missing` are cases never attempted. Compare latency only within one machine.
 
 `results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, set, route and target kind.
 

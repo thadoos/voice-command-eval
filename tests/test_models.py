@@ -2,7 +2,7 @@ import json
 
 import httpx2
 
-from vce.models import ModelConfig, oversized_prompt, server_info
+from vce.models import ModelConfig, oversized_prompt, server_info, unavailable
 
 OLLAMA = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
 REMOTE = OLLAMA.model_copy(update={"provider": "openrouter"})
@@ -48,3 +48,20 @@ def test_server_info_reads_the_loaded_context_length():
         return httpx2.Response(200, json=body)
     info = server_info(OLLAMA, httpx2.MockTransport(handle))
     assert info == {"server_version": "1", "model_digest": "d", "quantisation": "Q4", "context_length": 8192}
+
+
+def test_unavailable_models_are_named():
+    reachable = {"server_version": "1", "model_digest": "d"}
+    assert unavailable(OLLAMA, reachable) is None
+    assert "ollama serve" in unavailable(OLLAMA, reachable | {"server_version": None})
+    assert "ollama pull m" in unavailable(OLLAMA, reachable | {"model_digest": None})
+    assert unavailable(REMOTE, {"server_version": None, "model_digest": None}) is None
+
+
+def test_untagged_model_name_matches_latest():
+    def handle(request):
+        body = {"/api/version": {"version": "1"}, "/api/tags": {"models": [{"name": "m:latest", "digest": "d"}]},
+                "/api/show": {}, "/api/ps": {"models": [{"name": "m:latest", "context_length": 1}]}}[request.url.path]
+        return httpx2.Response(200, json=body)
+    info = server_info(OLLAMA, httpx2.MockTransport(handle))
+    assert (info["model_digest"], info["context_length"]) == ("d", 1)

@@ -17,11 +17,11 @@ Rerunning should only call a model for what is new or changed, and results shoul
 The run logs are the store. Nothing else is added.
 
 - A **setup** is: model key, model id and digest, model settings, temperature, prompt fingerprint, context condition, hardware, server version.
-- A call is skipped when any log holds a successful record with the same setup, case, repeat and input fingerprint. Failed calls are retried.
+- A call is skipped when any log holds a successful record with the same setup, case, repeat and request fingerprint (everything actually sent). Failed calls are retried. A model that cannot be reached is skipped and nothing is logged.
 - Each run writes a new log holding only its new calls (no file if there are none). Logs are never edited.
 - `--fresh` calls everything again. The newest record wins.
 - This replaces resume: `--run-id` is removed, since rerunning the same command now resumes.
-- The existing logs already hold every field, so they are reused.
+- Logs written before request fingerprints existed are still scored, but their calls are made once more.
 - The scorer reports one row per setup, not per run.
 
 ## Report
