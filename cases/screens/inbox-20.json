@@ -1,0 +1,26 @@
+{
+  "screen_type": "inbox",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_compose", "name": "Compose", "in_viewport": true},
+    {"id": "t_search", "name": "Search mail", "in_viewport": true},
+    {"id": "t_inbox", "name": "Inbox", "in_viewport": true, "context": "folder list"},
+    {"id": "t_sent", "name": "Sent", "in_viewport": true, "context": "folder list"},
+    {"id": "t_drafts", "name": "Drafts", "in_viewport": true, "context": "folder list"},
+    {"id": "t_bin", "name": "Bin", "in_viewport": true, "context": "folder list"},
+    {"id": "t_open_nurse", "name": "Appointment on Friday", "in_viewport": true, "context": "message from the nurse"},
+    {"id": "t_open_pharmacy", "name": "Your prescription is ready", "in_viewport": true, "context": "message from the pharmacy"},
+    {"id": "t_open_maya", "name": "Photos from Sunday", "in_viewport": true, "context": "message from Maya"},
+    {"id": "t_open_energy", "name": "Your October bill", "in_viewport": true, "context": "message from the energy company"},
+    {"id": "t_reply", "name": "Reply", "in_viewport": true, "context": "open message from the nurse"},
+    {"id": "t_forward", "name": "Forward", "in_viewport": true, "context": "open message from the nurse"},
+    {"id": "t_delete", "name": "Delete", "in_viewport": true, "context": "open message from the nurse"},
+    {"id": "t_archive", "name": "Archive", "in_viewport": true, "context": "open message from the nurse"},
+    {"id": "t_unread", "name": "Mark as unread", "in_viewport": true, "context": "open message from the nurse"},
+    {"id": "t_attach", "name": "appointment-letter.pdf", "in_viewport": true, "context": "attachment"},
+    {"id": "t_newer", "name": "Newer", "in_viewport": false, "context": "pagination"},
+    {"id": "t_older", "name": "Older", "in_viewport": false, "context": "pagination"},
+    {"id": "t_settings", "name": "Settings", "in_viewport": false, "context": "footer"},
+    {"id": "t_help", "name": "Help", "in_viewport": false, "context": "footer"}
+  ]
+}

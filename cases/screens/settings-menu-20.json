@@ -1,0 +1,26 @@
+{
+  "screen_type": "nested_menu",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_account", "name": "Account", "in_viewport": true, "context": "main menu"},
+    {"id": "t_privacy", "name": "Privacy", "in_viewport": true, "context": "main menu"},
+    {"id": "t_notifications", "name": "Notifications", "in_viewport": true, "context": "main menu"},
+    {"id": "t_access", "name": "Accessibility", "in_viewport": true, "context": "main menu"},
+    {"id": "t_text_size", "name": "Text size", "in_viewport": true, "context": "Accessibility menu"},
+    {"id": "t_contrast", "name": "High contrast", "in_viewport": true, "context": "Accessibility menu"},
+    {"id": "t_motion", "name": "Reduce motion", "in_viewport": true, "context": "Accessibility menu"},
+    {"id": "t_captions", "name": "Captions", "in_viewport": true, "context": "Accessibility menu"},
+    {"id": "t_reading_speed", "name": "Reading speed", "in_viewport": true, "context": "Accessibility menu"},
+    {"id": "t_email_alerts", "name": "Email alerts", "in_viewport": true, "context": "Notifications menu"},
+    {"id": "t_push_alerts", "name": "Push alerts", "in_viewport": true, "context": "Notifications menu"},
+    {"id": "t_quiet", "name": "Quiet hours", "in_viewport": true, "context": "Notifications menu"},
+    {"id": "t_password", "name": "Change password", "in_viewport": true, "context": "Account menu"},
+    {"id": "t_signout", "name": "Sign out", "in_viewport": true, "context": "Account menu"},
+    {"id": "t_delete_account", "name": "Delete account", "in_viewport": true, "context": "Account menu"},
+    {"id": "t_share", "name": "Share my data with carers", "in_viewport": false, "context": "Privacy menu"},
+    {"id": "t_download", "name": "Download my data", "in_viewport": false, "context": "Privacy menu"},
+    {"id": "t_save", "name": "Save changes", "in_viewport": false, "context": "end of page"},
+    {"id": "t_cancel", "name": "Cancel", "in_viewport": false, "context": "end of page"},
+    {"id": "t_help", "name": "Help and support", "in_viewport": false, "context": "end of page"}
+  ]
+}
