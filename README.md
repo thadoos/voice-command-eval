@@ -84,12 +84,20 @@ Run the tests:
 | --- | --- |
 | `--model` | pick from a list; repeat the option to name several |
 | `--hardware` | `VCE_HARDWARE`, else detected |
-| `--condition` | `whole_page` (also `viewport_only`, `flagged`) |
+| `--condition` | `whole_page` (also `viewport_only`, `flagged`, or `all`) |
 | `--repeats` | 1 |
 | `--temperature` | 0 |
 | `--fresh` | off |
 | `--prompt` | `route_v1` |
 | `--cases` | `cases/cases.jsonl` |
+
+`--condition` sets which targets the model is sent. The browser commands are always sent, and each condition is its own setup with its own column in the report. `all` runs the three below in turn.
+
+| `--condition` | targets sent | told what is on screen |
+| --- | --- | --- |
+| `viewport_only` | on screen only | no |
+| `whole_page` | all | no |
+| `flagged` | all | yes, and to prefer on-screen ones when tied |
 
 ### score.py options
 

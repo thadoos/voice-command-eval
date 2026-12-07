@@ -13,3 +13,21 @@ def test_failed_warm_up_writes_no_log(monkeypatch, capsys):
     monkeypatch.setattr(run, "run_calls", lambda *args, **kwargs: logged.append(args))
     run.main()
     assert logged == [] and "gone" in capsys.readouterr().out
+
+
+def test_condition_all_runs_each_condition_into_its_own_log(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "qwen3-8b-local", "--hardware", "test", "--fresh",
+                                      "--condition", "all"])
+    monkeypatch.setattr(run, "server_info", lambda model: {"server_version": "1", "model_digest": "d"})
+    monkeypatch.setattr(run, "oversized_prompt", lambda model, messages: None)
+    monkeypatch.setattr(run, "openai_chat", lambda *args: CallResult())
+    logged = []
+
+    def record(*args, setup, run_id, **kwargs):
+        logged.append((setup["context_condition"], run_id))
+        return run.ROOT / "runs" / f"{run_id}.jsonl"
+
+    monkeypatch.setattr(run, "run_calls", record)
+    run.main()
+    assert [condition for condition, _ in logged] == ["viewport_only", "whole_page", "flagged"]
+    assert len({run_id for _, run_id in logged}) == 3  # one log file each: run_calls never overwrites
