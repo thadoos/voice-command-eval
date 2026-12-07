@@ -1,0 +1,7 @@
+[
+  {"id": "h_back", "name": "Go back", "in_viewport": true},
+  {"id": "h_forward", "name": "Go forward", "in_viewport": true},
+  {"id": "h_scroll_down", "name": "Scroll down", "in_viewport": true},
+  {"id": "h_scroll_up", "name": "Scroll up", "in_viewport": true},
+  {"id": "h_read_aloud", "name": "Read aloud", "in_viewport": true}
+]
