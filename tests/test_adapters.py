@@ -4,7 +4,7 @@ import httpx2
 import openai
 import pytest
 
-from vce.adapters import _read_response, openai_chat
+from vce.adapters import _read_response, build_request, openai_chat
 from vce.cases import Case
 from vce.models import ModelConfig
 
@@ -105,3 +105,10 @@ def test_tokens_out_counts_thinking(total, out):
                         runs_on="hosted", context_length=32768)
     result = _read_response(SimpleNamespace(choices=[choice], usage=usage), model, ["t_settings"], 5)
     assert (result.tokens_in, result.tokens_out) == (100, out)
+
+
+def test_gemini_is_not_sent_fields_it_rejects(case_dict):
+    model = ModelConfig(key="g", provider="gemini", base_url="x", model="gemini-x", tier="hosted",
+                        runs_on="hosted", logprobs=False)
+    request = build_request(model, "sys", Case(**case_dict()), "whole_page", 0.0, 1)
+    assert not {"seed", "logprobs", "top_logprobs"} & set(request)

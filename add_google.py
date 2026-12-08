@@ -38,7 +38,8 @@ def new_config(model_id: str, taken: set[str]) -> ModelConfig:
     while key in taken:
         key, number = f"{model_id}-{number}", number + 1
     return ModelConfig(key=key, provider="gemini", base_url=GEMINI_URL, model=model_id, api_key_env=KEY_ENV,
-                       tier="hosted", runs_on="hosted", context_length=32768, max_tokens=2048)
+                       tier="hosted", runs_on="hosted", context_length=32768, max_tokens=2048,
+                       logprobs=False)  # Google refuses logprobs
 
 
 def try_model(config: ModelConfig, case, system_prompt: str, attempt=set_up) -> tuple[ModelConfig | None, str]:

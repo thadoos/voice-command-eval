@@ -19,6 +19,7 @@ def test_new_config():
     assert (config.key, config.model, config.provider) == ("gemini-x-2", "gemini-x", "gemini")
     assert (config.base_url, config.api_key_env) == (add_google.GEMINI_URL, "GEMINI_API_KEY")
     assert (config.tier, config.runs_on, config.context_length, config.max_tokens) == ("hosted", "hosted", 32768, 2048)
+    assert config.logprobs is False
 
 
 def attempts(works=lambda config: False, error="BadRequestError: no"):

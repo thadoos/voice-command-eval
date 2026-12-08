@@ -39,6 +39,8 @@ def build_request(model: ModelConfig, system_prompt: str, case: Case, condition:
         "max_tokens": model.max_tokens,
         "extra_body": model.extra_body,
     }
+    if model.provider == "gemini":  # Google refuses the request if it has a seed
+        del request["seed"]  # removed, not left out above: field order is part of request_sha
     if model.structured_output:
         schema = build_schema([t.id for t in targets_for(case, condition)])
         request["response_format"] = {"type": "json_schema", "json_schema": {"name": "route", "schema": schema}}
