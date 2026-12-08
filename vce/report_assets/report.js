@@ -554,6 +554,13 @@ const measureText = (setup, key) => {
   return isLatency(key) ? seconds(value) : `${percent(value.count / value.total)} ${value.count}/${value.total}`;
 };
 
+// Unrounded, for the chart tooltips.
+const exactText = (setup, key) => {
+  const value = setup.values[key];
+  if (value === null) return "n/a";
+  return isLatency(key) ? `${value} ms` : `${((100 * value.count) / value.total).toFixed(1)}% (${value.count}/${value.total})`;
+};
+
 function compareSelection() {
   const filtered = data.setups.filter((setup) => isPicked(setup) && inPrompt(setup));
   const contexts = unique(filtered.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
@@ -608,9 +615,46 @@ const seriesStyle = (version) => {
   return { colour: `series-${index % 8}`, shape: SHAPES[(index + Math.floor(index / 8)) % SHAPES.length] };
 };
 
-function mark(version, x, y, title) {
+// The chart tooltip. Like the dialog, it lives on the body, outside #app.
+const tooltipBox = el("div", { class: "chart-tooltip", hidden: true });
+document.body.append(tooltipBox);
+const hideTooltip = () => { tooltipBox.hidden = true; };
+
+// rows: [[name, value]].
+function withTooltip(node, label, rows) {
+  const show = (event) => {
+    if (tooltipBox.hidden) {
+      tooltipBox.replaceChildren(el("strong", null, label),
+        ...rows.map(([name, value]) => el("div", { class: "chart-tooltip-row" }, el("span", null, name), el("span", null, value))));
+      tooltipBox.hidden = false;
+    }
+    // Beside the pointer, on the other side of it where it would leave the viewport.
+    const { clientWidth, clientHeight } = document.documentElement;
+    const place = (at, size, limit) => Math.max(0, at + 12 + size > limit ? at - 12 - size : at + 12);
+    tooltipBox.style.left = `${place(event.clientX, tooltipBox.offsetWidth, clientWidth)}px`;
+    tooltipBox.style.top = `${place(event.clientY, tooltipBox.offsetHeight, clientHeight)}px`;
+  };
+  node.addEventListener("pointerenter", show);
+  node.addEventListener("pointermove", show);
+  node.addEventListener("pointerleave", hideTooltip);
+  return node;
+}
+
+function mark(version, x, y, label, rows) {
   const { colour, shape } = seriesStyle(version);
-  return svg("path", { class: `chart-mark ${colour}`, d: shape, transform: `translate(${x} ${y})` }, svg("title", null, title));
+  const description = [label, ...rows.map((row) => row.join(" "))].join(", ");
+  return withTooltip(svg("g", { "data-series": version, transform: `translate(${x} ${y})`, role: "img", "aria-label": description },
+    svg("circle", { class: "chart-hit", r: 11 }), svg("path", { class: `chart-mark ${colour}`, d: shape })), label, rows);
+}
+
+// Hovering anything tagged with a series fades the other series in the container.
+function highlightOnHover(container) {
+  const highlight = (series) => container.querySelectorAll("[data-series]").forEach((node) =>
+    node.classList.toggle("dimmed", series !== null && node.getAttribute("data-series") !== series));
+  container.addEventListener("pointerover", (event) =>
+    highlight(event.target.closest("[data-series]")?.getAttribute("data-series") ?? null));
+  container.addEventListener("pointerleave", () => { highlight(null); hideTooltip(); });
+  return container;
 }
 
 const PLOT = { width: 800, height: 440, left: 64, right: 24, top: 16, bottom: 52 };
@@ -684,16 +728,17 @@ function logScatter(entries, { name, title, steps, value, tickText, tooltip }) {
   const points = entries.map(({ setup, label }) => ({ setup, label, x: placeX(value(setup)),
     y: placeY(measure(setup, "accuracy"), yAxis) }));
   const labelled = placeLabels(points);
-  return chart(name,
+  return highlightOnHover(chart(name,
     { title, ticks: steps.filter((step) => step >= low && step <= high).map((step) => [placeX(step), tickText(step)]) },
     { title: "Accuracy, %", ticks: yAxis.ticks.map((tick) => [placeY(tick, yAxis), String(tick)]) },
     [
       ...labelled.filter(({ point, spot }) => Math.abs(spot.y - point.y) > 14)
-        .map(({ point, spot }) => svg("line", { class: "chart-leader", x1: point.x, y1: point.y, x2: spot.x, y2: spot.y })),
-      ...points.map(({ setup, label, x, y }) => mark(setup.version, x, y, tooltip(setup, label))),
-      ...labelled.map(({ point, spot }) => svg("text", { class: "chart-label", x: spot.x, y: spot.y + 4,
-        "text-anchor": spot.side > 0 ? "start" : "end" }, point.label)),
-    ]);
+        .map(({ point, spot }) => svg("line", { class: "chart-leader", "data-series": point.setup.version,
+          x1: point.x, y1: point.y, x2: spot.x, y2: spot.y })),
+      ...points.map(({ setup, label, x, y }) => mark(setup.version, x, y, label, tooltip(setup))),
+      ...labelled.map(({ point, spot }) => withTooltip(svg("text", { class: "chart-label", "data-series": point.setup.version,
+        x: spot.x, y: spot.y + 4, "text-anchor": spot.side > 0 ? "start" : "end" }, point.label), point.label, tooltip(point.setup))),
+    ]));
 }
 
 function scatter(entries) {
@@ -705,7 +750,8 @@ function scatter(entries) {
     steps: logSteps(0, 8),
     value: (setup) => Math.max(setup.values.latencyP50, 1),
     tickText: String,
-    tooltip: (setup, label) => `${label}: ${measureText(setup, "accuracy")} correct, p50 ${measureText(setup, "latencyP50")}`,
+    tooltip: (setup) => [["Accuracy", exactText(setup, "accuracy")], ["Typical (p50)", exactText(setup, "latencyP50")],
+      ...(setup.values.latencyP95 === null ? [] : [["95th percentile", exactText(setup, "latencyP95")]])],
   });
 }
 
@@ -715,7 +761,7 @@ function costChart(entries) {
   if (!priced.length) return [el("p", { class: "empty-state" }, "No prices are set for these setups.")];
   // A run is one pass over every case.
   const perRun = (setup) => setup.values.costPerCall * data.cases.length;
-  const dollars = (value) => `$${Number(value.toPrecision(2))}`;
+  const dollars = (value) => `$${Number(value.toPrecision(3))}`;
   const unpriced = entries.filter(({ setup }) => setup.hardware === null && setup.values.costPerCall === null);
   return [
     el("div", { class: "compare-filter" },
@@ -726,7 +772,8 @@ function costChart(entries) {
       steps: logSteps(-8, 16),
       value: state.costUnit === "run" ? perRun : (setup) => setup.values.costPerCall,
       tickText: (step) => `$${Number(step.toPrecision(1))}`,
-      tooltip: (setup, label) => `${label}: ${measureText(setup, "accuracy")} correct, ${dollars(perRun(setup))} per run, ${dollars(setup.values.costPerCall)} per call`,
+      tooltip: (setup) => [["Accuracy", exactText(setup, "accuracy")], ["Cost per run", dollars(perRun(setup))],
+        ["Cost per call", dollars(setup.values.costPerCall)]],
     }),
     unpriced.length > 0 && el("p", { class: "muted" }, `No price set, so not shown: ${unpriced.map(({ label }) => label).join(", ")}.`),
   ];
@@ -751,10 +798,10 @@ function sizeChart(entries) {
   const placeX = (size) => PLOT.left + (size / xAxis.max) * (plotRight - PLOT.left);
   const lines = unique(points.map((point) => point.series)).sort(natural)
     .map((series) => points.filter((point) => point.series === series).sort((a, b) => a.size - b.size));
-  return [controls,
+  return [controls, highlightOnHover(el("div", null,
     el("ul", { class: "legend chart-legend" }, lines.map(([first]) => {
       const { colour, shape } = seriesStyle(first.setup.version);
-      return el("li", { class: "legend-item" },
+      return el("li", { class: "legend-item", "data-series": first.setup.version },
         svg("svg", { class: "legend-mark", viewBox: "-8 -8 16 16", "aria-hidden": "true" }, svg("path", { class: colour, d: shape, fill: "currentColor" })),
         first.series);
     })),
@@ -763,10 +810,12 @@ function sizeChart(entries) {
       { title: isLatency(key) ? `${name}, ms` : `${name}, %`, ticks: yAxis.ticks.map((tick) => [placeY(tick, yAxis), String(tick)]) },
       [
         ...lines.map((line) => svg("polyline", { class: `chart-line ${seriesStyle(line[0].setup.version).colour}`,
+          "data-series": line[0].setup.version,
           points: line.map((point) => `${placeX(point.size)},${placeY(point.value, yAxis)}`).join(" ") })),
-        ...points.map((point) => mark(point.setup.version, placeX(point.size), placeY(point.value, yAxis),
-          `${point.label}: ${name} ${measureText(point.setup, key)}`)),
-      ])];
+        ...points.map((point) => mark(point.setup.version, placeX(point.size), placeY(point.value, yAxis), point.label,
+          [[name, exactText(point.setup, key)], ["Size", `${point.size}b`],
+            ...(key === "accuracy" ? [] : [["Accuracy", exactText(point.setup, "accuracy")]])])),
+      ])))];
 }
 
 // Sorted by the chosen column, with setups that have no value last in either direction.
@@ -888,6 +937,7 @@ function caseView(item) {
 }
 
 function render(focus) {
+  hideTooltip();
   app.querySelectorAll(".compare-wrap, .keep-scroll").forEach((box) => {
     state.boxes[box.getAttribute("aria-label")] = [box.scrollLeft, box.scrollTop];
   });
@@ -920,6 +970,8 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, location.hash.startsWith("#case/") ? 0 : state.scroll);
 });
 window.addEventListener("resize", updateScrollers);
+// Captured, so that scrolling inside a chart hides it too.
+window.addEventListener("scroll", hideTooltip, true);
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) leaveFull(); });
 // Only for when the browser did not grant full screen; otherwise it handles Escape itself.
 document.addEventListener("keydown", (event) => {
