@@ -1,0 +1,11 @@
+{
+  "screen_type": "dialog",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_accept", "name": "Accept all", "in_viewport": true},
+    {"id": "t_reject", "name": "Reject all", "in_viewport": true},
+    {"id": "t_manage", "name": "Manage choices", "in_viewport": true},
+    {"id": "t_policy", "name": "Privacy policy", "in_viewport": true},
+    {"id": "t_close", "name": "✕", "in_viewport": true}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "screen_type": "checkout",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_card", "name": "Card number", "in_viewport": true},
+    {"id": "t_expiry", "name": "Expiry date", "in_viewport": true},
+    {"id": "t_cvv", "name": "Security code", "in_viewport": true},
+    {"id": "t_remember", "name": "Save card", "in_viewport": true},
+    {"id": "t_voucher", "name": "Apply voucher", "in_viewport": true},
+    {"id": "t_pay", "name": "Pay £42.50", "in_viewport": true},
+    {"id": "t_back", "name": "Back to basket", "in_viewport": true}
+  ]
+}

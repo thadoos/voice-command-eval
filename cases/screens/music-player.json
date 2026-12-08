@@ -1,0 +1,14 @@
+{
+  "screen_type": "music",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_previous", "name": "Previous", "in_viewport": true},
+    {"id": "t_play", "name": "Play", "in_viewport": true},
+    {"id": "t_next", "name": "Next", "in_viewport": true},
+    {"id": "t_shuffle", "name": "Shuffle", "in_viewport": true},
+    {"id": "t_repeat", "name": "Repeat", "in_viewport": true},
+    {"id": "t_heart", "name": "♥", "in_viewport": true},
+    {"id": "t_queue", "name": "Queue", "in_viewport": true},
+    {"id": "t_lyrics", "name": "Lyrics", "in_viewport": true}
+  ]
+}

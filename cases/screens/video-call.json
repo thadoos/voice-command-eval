@@ -1,0 +1,14 @@
+{
+  "screen_type": "video_call",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_mute", "name": "Mute", "in_viewport": true},
+    {"id": "t_camera", "name": "Stop video", "in_viewport": true},
+    {"id": "t_share", "name": "Share screen", "in_viewport": true},
+    {"id": "t_chat", "name": "Chat", "in_viewport": true},
+    {"id": "t_hand", "name": "Raise hand", "in_viewport": true},
+    {"id": "t_react", "name": "Reactions", "in_viewport": true},
+    {"id": "t_leave", "name": "Leave", "in_viewport": true},
+    {"id": "t_end_all", "name": "End meeting for all", "in_viewport": true}
+  ]
+}

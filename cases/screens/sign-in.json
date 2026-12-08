@@ -1,0 +1,12 @@
+{
+  "screen_type": "login",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_email", "name": "Email", "in_viewport": true},
+    {"id": "t_password", "name": "Password", "in_viewport": true},
+    {"id": "t_show", "name": "Show password", "in_viewport": true},
+    {"id": "t_signin", "name": "Sign in", "in_viewport": true},
+    {"id": "t_forgot", "name": "Forgot password?", "in_viewport": true},
+    {"id": "t_create", "name": "Create account", "in_viewport": true}
+  ]
+}

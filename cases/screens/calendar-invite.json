@@ -1,0 +1,12 @@
+{
+  "screen_type": "calendar",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_accept", "name": "Accept", "in_viewport": true},
+    {"id": "t_decline", "name": "Decline", "in_viewport": true},
+    {"id": "t_maybe", "name": "Maybe", "in_viewport": true},
+    {"id": "t_edit", "name": "Edit", "in_viewport": true},
+    {"id": "t_delete", "name": "Delete event", "in_viewport": true},
+    {"id": "t_join", "name": "Join call", "in_viewport": true}
+  ]
+}
