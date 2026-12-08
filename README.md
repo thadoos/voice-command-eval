@@ -194,6 +194,14 @@ python add_google.py
 
 It lists the Gemini text models your key can use. Each one you pick is tried on one case with the least thinking it accepts, then added to `models.yaml`, and `run.py` shows it as hosted. You can also enter its input and output prices (USD per 1M tokens, from Google's pricing page) for the cost estimate; edit `models.yaml` when prices change. Latency includes network time, so do not compare it with local models, and thinking cannot be turned off on Gemini 3 and 4.
 
+**Jev (TypeSafe):** put `TYPESAFE_API_KEY` in `.env`, then run:
+
+```bash
+python run.py --model jev-1.14
+```
+
+Jev is a classifier, not a chat model, so it gets two questions instead of a prompt: "is this a command?" and a choice of target (the sent ids, `none` or `ambiguous`). Their wording is in `prompts/jev_v1.json` and follows `route_v2`; `--prompt` does not apply to it. It counts as a command only above 0.5, otherwise the target is `none`. The logged confidence is our own estimate (`P(command) x P(target)`, or `1 - P(command)`), and the raw probabilities are logged beside it. Input costs USD 0.042 per 1M tokens and output is free. Latency includes network time.
+
 A prompt too long for the context window must never be scored:
 
 - **Ollama** silently cuts it, so `run.py` runs nothing unless the window is at least 8192 (see below). `check.py` asks Ollama whether every screen's prompt fits; run it after adding screens, targets or a model, or changing the prompt. The window used is recorded in each run.
