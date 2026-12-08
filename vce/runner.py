@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from vce.adapters import CallResult, build_request, openai_chat, request_sha
+from vce.adapters import build_request, openai_chat, request_sha
 from vce.cases import Case, input_hash
 from vce.models import ModelConfig
-from vce.prompt import load_prompt, prompt_sha
+from vce.prompt import build_messages, load_prompt, prompt_sha
 from vce.records import read_all, setup_of
 
 
@@ -59,13 +59,39 @@ def pending_calls(model: ModelConfig, cases: list[Case], setup: dict, runs_dir: 
     return pending
 
 
-def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run_id: str,
-              runs_dir: Path, prompt_version: str, info: dict, blocked: dict[str, str] | None = None,
-              call=openai_chat) -> Path | None:
-    """Log the calls to a new file, runs_dir/<run_id>_<model key>.jsonl. Nothing to do, no file.
+def blocked_cases(model: ModelConfig, cases: list[Case], system_prompt: str, condition: str, check) -> dict[str, str]:
+    """Why each case that would not arrive whole is blocked, by case id.
 
-    Cases in `blocked` are logged with that error and not sent to the model.
+    `check` is vce.models.oversized_prompt. Cases on one screen differ only by the utterance, so each screen
+    is checked once with a stand-in longer than any of them, and case by case only if that does not fit.
     """
+    if model.provider != "ollama":
+        return {}
+    screens = {}
+    for case in cases:
+        blank = case.model_copy(update={"utterance": ""})
+        screens.setdefault(build_messages(system_prompt, blank, condition)[-1]["content"], []).append(case)
+
+    blocked = {}
+    for number, group in enumerate(screens.values(), 1):
+        print(f"\r[{model.key}] checking prompt lengths: screen {number}/{len(screens)}", end="", flush=True)
+        # A token is at least one byte, so this is at least as many tokens as any utterance here.
+        stand_in = group[0].model_copy(update={"utterance": " x" * max(len(c.utterance.encode()) for c in group)})
+        if not check(model, build_messages(system_prompt, stand_in, condition)):
+            continue
+        for case in group:
+            problem = check(model, build_messages(system_prompt, case, condition))
+            if problem:
+                blocked[case.id] = problem
+    if screens:
+        print()
+    return blocked
+
+
+def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run_id: str,
+              runs_dir: Path, prompt_version: str, info: dict,
+              call=openai_chat) -> Path | None:
+    """Log the calls to a new file, runs_dir/<run_id>_<model key>.jsonl. Nothing to do, no file."""
     if not calls:
         return None
     system_prompt = load_prompt(prompt_version)
@@ -74,11 +100,8 @@ def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run
     with path.open("x", encoding="utf-8", newline="\n") as file:
         for number, (case, repeat, fingerprint, sha) in enumerate(calls, 1):
             started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            if blocked and case.id in blocked:
-                result = CallResult(error=blocked[case.id])
-            else:
-                result = call(client, model, system_prompt, case, setup["context_condition"],
-                              setup["temperature"], repeat)
+            result = call(client, model, system_prompt, case, setup["context_condition"],
+                          setup["temperature"], repeat)
             parsed = result.parsed.model_dump() if result.parsed else None
             record = setup | {
                 "run_id": run_id,

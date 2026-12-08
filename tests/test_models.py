@@ -1,8 +1,9 @@
 import json
 
 import httpx2
+import pytest
 
-from vce.models import ModelConfig, oversized_prompt, server_info, unavailable
+from vce.models import ModelConfig, oversized_prompt, server_info, unavailable, window_too_small
 
 OLLAMA = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
 REMOTE = OLLAMA.model_copy(update={"provider": "openrouter"})
@@ -53,7 +54,7 @@ def test_server_info_reads_the_loaded_context_length():
 def test_unavailable_models_are_named():
     reachable = {"server_version": "1", "model_digest": "d"}
     assert unavailable(OLLAMA, reachable) is None
-    assert "ollama serve" in unavailable(OLLAMA, reachable | {"server_version": None})
+    assert "serve.py" in unavailable(OLLAMA, reachable | {"server_version": None})
     assert "ollama pull m" in unavailable(OLLAMA, reachable | {"model_digest": None})
     assert unavailable(REMOTE, {"server_version": None, "model_digest": None}) is None
 
@@ -69,3 +70,13 @@ def test_untagged_model_name_matches_latest():
 
 def test_prompt_that_does_not_fit_says_how_to_fix_it():
     assert "OLLAMA_CONTEXT_LENGTH" in oversized_prompt(OLLAMA, MESSAGES, transport(400, {"error": "too long"}))
+
+
+@pytest.mark.parametrize("length", [4096, None])
+def test_small_or_unknown_window_says_to_use_serve(length):
+    assert "serve.py" in window_too_small(OLLAMA, {"context_length": length})
+
+
+def test_large_window_or_hosted_model_is_fine():
+    assert window_too_small(OLLAMA, {"context_length": 8192}) is None
+    assert window_too_small(REMOTE, {}) is None

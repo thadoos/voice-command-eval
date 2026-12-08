@@ -6,7 +6,8 @@ import socket
 import subprocess
 import sys
 
-CONTEXT_LENGTH = 8192
+from vce.models import MIN_CONTEXT as CONTEXT_LENGTH
+
 PORT = 11434
 
 

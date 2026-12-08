@@ -9,6 +9,8 @@ import openai
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+MIN_CONTEXT = 8192  # the largest screens do not fit Ollama's 4096 default
+
 
 class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -58,10 +60,21 @@ def unavailable(model: ModelConfig, info: dict) -> str | None:
     if model.provider != "ollama":
         return None
     if info["server_version"] is None:
-        return f"cannot reach Ollama at {model.base_url}. Start it with: ollama serve"
+        return f"cannot reach Ollama at {model.base_url}. Start it with serve.py"
     if info["model_digest"] is None:
         return f"{model.model} is not pulled. Pull it with: ollama pull {model.model}"
     return None
+
+
+def window_too_small(model: ModelConfig, info: dict) -> str | None:
+    """Why a run could silently cut prompts, from the server_info of a loaded model. Only Ollama does that."""
+    if model.provider != "ollama":
+        return None
+    length = info.get("context_length")
+    if length and length >= MIN_CONTEXT:
+        return None
+    return (f"Ollama's context window is {length or 'unknown'}, the largest screens need {MIN_CONTEXT}. "
+            "Quit Ollama and start it with serve.py")
 
 
 def _is_model(listed: str, wanted: str) -> bool:
@@ -94,7 +107,7 @@ def oversized_prompt(model: ModelConfig, messages: list[dict], transport=None) -
         return f"prompt check failed: {error}"
     if response.is_success:
         return None
-    hint = "if the prompt is too long, restart Ollama with OLLAMA_CONTEXT_LENGTH=8192"
+    hint = "if the prompt is too long, restart Ollama with serve.py, which sets OLLAMA_CONTEXT_LENGTH=8192"
     return f"prompt check failed: {response.text} ({hint})"
 
 

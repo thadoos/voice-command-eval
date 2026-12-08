@@ -60,6 +60,12 @@ Or name them:
 .venv/bin/python run.py --model qwen3-1.7b-local --model qwen3-8b-local
 ```
 
+Check that every screen fits the context window (optional, no results are logged):
+
+```bash
+.venv/bin/python check.py
+```
+
 Score every log, writing tables and `results/report.html` (no model is called):
 
 ```bash
@@ -180,7 +186,7 @@ One case per line in `cases/cases.jsonl`. Each names a `screen`, a file in `case
 
 A prompt too long for the context window must never be scored:
 
-- **Ollama** silently cuts it, so each prompt is checked before the run and one that does not fit is logged as an error. The window actually used is recorded in each run. The largest screens need 8192, see below.
+- **Ollama** silently cuts it, so `run.py` runs nothing unless the window is at least 8192 (see below). `check.py` asks Ollama whether every screen's prompt fits; run it after adding screens, targets or a model, or changing the prompt. The window used is recorded in each run.
 - **Other providers:** set `context_length` (default 4096). A call that uses 90% or more of it is logged as an error.
 
 Start Ollama with the larger window by quitting the Ollama app and running this in its own terminal (on Windows: `.venv\Scripts\python serve.py`). Leave it open while you run models; Ctrl+C stops it.

@@ -1,4 +1,5 @@
 import itertools
+import json
 
 import pytest
 
@@ -7,7 +8,7 @@ from vce.cases import Case
 from vce.models import ModelConfig
 from vce.prompt import Parsed
 from vce.records import read_records
-from vce.runner import pending_calls, run_calls, setup_for
+from vce.runner import blocked_cases, pending_calls, run_calls, setup_for
 
 MODEL = ModelConfig(key="m", provider="ollama", base_url="http://x/v1", model="m", tier="small", runs_on="mac")
 INFO = {"model_digest": "d1", "server_version": "1.0", "context_length": 4096}
@@ -26,7 +27,7 @@ def lab(tmp_path, case_dict):
         dir = tmp_path
         cases = [Case(**case_dict()), Case(**case_dict(id="x2"))]
 
-        def run(self, outcome=result, *, cases=None, model=MODEL, repeats=1, fresh=False, blocked=None,
+        def run(self, outcome=result, *, cases=None, model=MODEL, repeats=1, fresh=False,
                 run_id=None, temperature=0.0, hardware="test", info=INFO):
             setup = setup_for(model, condition="whole_page", temperature=temperature,
                               prompt_version="route_v1", hardware=hardware, info=info)
@@ -38,7 +39,7 @@ def lab(tmp_path, case_dict):
                 return outcome()
 
             path = run_calls(model, None, pending, setup=setup, run_id=run_id or f"r{next(numbers)}",
-                             runs_dir=tmp_path, prompt_version="route_v1", info=info, blocked=blocked, call=call)
+                             runs_dir=tmp_path, prompt_version="route_v1", info=info, call=call)
             return path, calls
 
     return Lab()
@@ -116,12 +117,6 @@ def test_never_appends_to_an_existing_log(lab):
         lab.run(run_id="same", fresh=True)
 
 
-def test_blocked_case_is_logged_without_calling(lab):
-    path, calls = lab.run(blocked={"x1": "prompt does not fit"})
-    errors = {r["case_id"]: r["error"] for r in read_records(path)}
-    assert calls == ["x2"] and errors == {"x1": "prompt does not fit", "x2": None}
-
-
 def test_server_context_length_is_recorded(lab):
     path, _ = lab.run(info=INFO | {"context_length": 8192})
     assert read_records(path)[0]["context_length"] == 8192
@@ -139,3 +134,39 @@ def test_a_changed_request_layout_calls_everything(lab, monkeypatch):
     monkeypatch.setattr("vce.adapters.build_messages", lambda *args: [{"role": "user", "content": "new layout"}])
     _, calls = lab.run()
     assert calls == ["x1", "x2"]
+
+
+def length_check(case_dict, limit):
+    """Three cases on one screen, one on another, checked against a window of `limit` characters."""
+    other = [{"id": "t_home", "name": "Home", "in_viewport": True}]
+    cases = [Case(**case_dict(id="a", utterance="go")), Case(**case_dict(id="b", utterance="open settings")),
+             Case(**case_dict(id="c", utterance="go on")),
+             Case(**case_dict(id="d", targets=other, expected={"route": "command", "target": "t_home"}))]
+    sent = []
+
+    def check(model, messages):
+        said = json.loads(messages[-1]["content"])["utterance"]
+        sent.append(said)
+        return "too long" if len(said) > limit else None
+
+    return blocked_cases(MODEL, cases, "system", "whole_page", check), sent
+
+
+def test_prompt_length_is_checked_once_per_screen(case_dict, capsys):
+    blocked, sent = length_check(case_dict, limit=1000)
+    assert blocked == {} and len(sent) == 2
+    # The stand-in is longer than every utterance it speaks for.
+    assert all(len(said) >= len("open settings") for said in sent)
+    assert "screen 2/2" in capsys.readouterr().out
+
+
+def test_a_screen_that_does_not_fit_is_checked_case_by_case(case_dict):
+    blocked, sent = length_check(case_dict, limit=4)
+    assert blocked == {"b": "too long", "c": "too long", "d": "too long"}
+    assert len(sent) == 6
+
+
+def test_hosted_models_are_not_checked(case_dict, capsys):
+    hosted = MODEL.model_copy(update={"provider": "openrouter"})
+    assert blocked_cases(hosted, [Case(**case_dict())], "system", "whole_page", lambda *a: 1 / 0) == {}
+    assert capsys.readouterr().out == ""

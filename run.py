@@ -12,9 +12,9 @@ from dotenv import load_dotenv
 from vce.adapters import openai_chat
 from vce.cases import CONDITIONS, load_cases
 from vce.hardware import detect_hardware
-from vce.models import load_models, make_client, oversized_prompt, server_info, unavailable
+from vce.models import load_models, make_client, server_info, unavailable, window_too_small
 from vce.picker import append_model, installed_models, menu, new_config, parse_selection, set_up
-from vce.prompt import DEFAULT_PROMPT, build_messages, load_prompt
+from vce.prompt import DEFAULT_PROMPT, load_prompt
 from vce.runner import pending_calls, run_calls, setup_for
 
 ROOT = Path(__file__).resolve().parent
@@ -25,7 +25,7 @@ def pick_models(models: dict, case, system_prompt: str, path: Path) -> list[str]
     try:
         installed = installed_models()
     except httpx2.HTTPError as error:
-        print(f"cannot reach Ollama ({error}). Start it with: ollama serve")
+        print(f"cannot reach Ollama ({error}). Start it with serve.py")
         installed = []
     rows = menu(installed, models)
     width = max((len(row["model"]) for row in rows), default=5)
@@ -114,15 +114,6 @@ def main() -> None:
                 continue
             print(f"{label}: {len(calls)} of {len(cases) * args.repeats} calls to make")
 
-            pending_cases = {call.case.id: call.case for call in calls}
-            blocked = {}
-            for case in pending_cases.values():
-                problem = oversized_prompt(model, build_messages(system_prompt, case, condition))
-                if problem:
-                    blocked[case.id] = problem
-            if blocked:
-                print(f"warning: {label}: {len(blocked)} cases will be logged as errors: "
-                      f"{next(iter(blocked.values()))}")
             # Unlogged warm-up, so that loading the model does not count as latency. It uses a small case
             # other than the first to be logged, so that call does not find its own prompt cached.
             others = [case for case in cases if case.id != calls[0].case.id] or cases
@@ -131,10 +122,14 @@ def main() -> None:
             if warm_up.error and warm_up.latency_ms is None:  # no response at all: do not log a run of errors
                 print(f"{label}: not run, the endpoint failed: {warm_up.error}")
                 continue
-            # Read again now the model is loaded, for its context length.
+            loaded = server_info(model)  # read again now the model is loaded, for its context length
+            problem = window_too_small(model, loaded)
+            if problem:
+                print(f"{label}: not run, {problem}")
+                continue
             path = run_calls(model, client, calls, setup=setup,
                              run_id=run_id if len(conditions) == 1 else f"{run_id}_{condition}",
-                             runs_dir=runs_dir, prompt_version=args.prompt, info=server_info(model), blocked=blocked)
+                             runs_dir=runs_dir, prompt_version=args.prompt, info=loaded)
             print(f"log: {path.relative_to(ROOT)}")
 
 
