@@ -71,7 +71,7 @@ def main() -> None:
     parser.add_argument("--model", action="append", choices=models,
                         help="repeat for more models; leave out to pick from a list")
     parser.add_argument("--hardware", help="name for this machine (default: VCE_HARDWARE, else detected)")
-    parser.add_argument("--condition", default="whole_page", choices=(*CONDITIONS, "all"),
+    parser.add_argument("--condition", default="flagged", choices=(*CONDITIONS, "all"),
                         help="which targets to send; 'all' runs each condition in turn")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.0)

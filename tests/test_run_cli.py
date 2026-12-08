@@ -81,3 +81,13 @@ def test_jev_keeps_its_own_design_beside_a_chat_model(monkeypatch):
     monkeypatch.setattr(run, "run_calls", record)
     run.main()
     assert seen == {"qwen3-8b-local": "route_v1", "jev-1.14": "jev_v1"}
+
+
+def test_runs_are_flagged_unless_told_otherwise(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "qwen3-8b-local", "--hardware", "test", "--fresh"])
+    monkeypatch.setattr(run, "server_info", lambda model: {"server_version": "1", "model_digest": "d", "context_length": 8192})
+    stub_call(monkeypatch, lambda *args: CallResult())
+    seen = []
+    monkeypatch.setattr(run, "run_calls", lambda *args, **kwargs: seen.append(kwargs) or run.ROOT / "runs" / "x.jsonl")
+    run.main()
+    assert seen[0]["setup"]["context_condition"] == "flagged"

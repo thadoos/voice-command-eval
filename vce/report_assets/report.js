@@ -553,7 +553,7 @@ const measureText = (setup, key) => {
 function compareSelection() {
   const filtered = data.setups.filter((setup) => isPicked(setup) && inPrompt(setup));
   const contexts = unique(filtered.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
-  const context = contexts.includes(state.context) ? state.context : contexts.includes("whole_page") ? "whole_page" : contexts[0];
+  const context = contexts.includes(state.context) ? state.context : ["flagged", "whole_page"].find((mode) => contexts.includes(mode)) ?? contexts[0];
   const inContext = filtered.filter((setup) => setup.condition === context);
   const machines = unique(inContext.flatMap((setup) => setup.hardware ?? [])).sort(natural);
   const tally = (machine) => inContext.filter((setup) => setup.hardware === machine).length;

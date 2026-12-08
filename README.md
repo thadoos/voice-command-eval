@@ -90,7 +90,7 @@ Run the tests:
 | --- | --- |
 | `--model` | pick from a list; repeat the option to name several |
 | `--hardware` | `VCE_HARDWARE`, else detected |
-| `--condition` | `whole_page` (also `viewport_only`, `flagged`, or `all`) |
+| `--condition` | `flagged` (also `viewport_only`, `whole_page`, or `all`) |
 | `--repeats` | 1 |
 | `--temperature` | 0 |
 | `--fresh` | off |
