@@ -88,3 +88,12 @@
   logprobs: true
   extra_body:
     reasoning_effort: none
+- key: inkling-2-mini-26b-a5b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: inkling-2-mini:26b-a5b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
