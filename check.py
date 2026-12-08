@@ -3,33 +3,48 @@ import argparse
 import sys
 from pathlib import Path
 
+import httpx2
 from dotenv import load_dotenv
 
 from vce.cases import load_cases
 from vce.models import load_models, oversized_prompt, server_info, unavailable
-from vce.picker import parse_selection
+from vce.picker import installed_models, menu, new_config, parse_selection
 from vce.prompt import DEFAULT_PROMPT, load_prompt
 from vce.runner import blocked_cases
 
 ROOT = Path(__file__).resolve().parent
 
 
-def pick_models(models: dict, keys: list[str]) -> list[str]:
-    """List the pulled models and ask which to check."""
-    reasons = {key: unavailable(models[key], server_info(models[key])) for key in keys}
-    pulled = [key for key in keys if not reasons[key]]
-    if not pulled:
-        sys.exit(next(iter(reasons.values()), "no Ollama models in models.yaml"))
-    for number, key in enumerate(pulled, 1):
-        print(f"{number:>3}  {models[key].model}")
+def pick_models(models: dict) -> list[str]:
+    """List every pulled model and ask which to check. Ones not in models.yaml are added to `models` only."""
+    try:
+        installed = installed_models()
+    except httpx2.HTTPError as error:
+        sys.exit(f"cannot reach Ollama ({error}). Start it with serve.py")
+    rows = [row for row in menu(installed, models) if row["size"] and not row["hosted"]]
+    if not rows:
+        sys.exit("no models are pulled. Pull one with: ollama pull <model>")
+    for number, row in enumerate(rows, 1):
+        print(f"{number:>3}  {row['model']}{'' if row['key'] else '  (new)'}")
     while True:
         text = input("Which to check? (e.g. 1,3 or 1-3 or all; Enter to quit): ")
         if not text.strip():
             return []
         try:
-            return [pulled[i] for i in parse_selection(text, len(pulled))]
+            picked = [rows[i] for i in parse_selection(text, len(rows))]
+            break
         except ValueError as error:
             print(error)
+
+    keys = []
+    for row in picked:
+        key = row["key"]
+        if not key:  # checking does not need it in models.yaml; run.py adds it there
+            config = new_config(row["tag"], set(models))
+            models[config.key] = config
+            key = config.key
+        keys.append(key)
+    return keys
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     checked, failed = 0, False
     keys = args.model
     if not keys:
-        keys = pick_models(models, local) if sys.stdin.isatty() else local
+        keys = pick_models(models) if sys.stdin.isatty() else local
         if not keys:
             return 0
     for key in keys:

@@ -31,10 +31,11 @@ def test_fails_when_nothing_could_be_checked(monkeypatch, info):
 def pick(monkeypatch, typed, pulled=("qwen3:1.7b", "qwen3:8b")):
     """Run check.py with no --model at a terminal, with only `pulled` installed. Returns (exit, models checked)."""
     checked = []
+    tags = [{"name": name, "size": 1, "capabilities": [], "parameter_size": "8B"} for name in pulled]
     monkeypatch.setattr(check.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr("builtins.input", lambda prompt: typed)
-    monkeypatch.setattr(check, "server_info",
-                        lambda model: READY | ({} if model.model in pulled else {"model_digest": None}))
+    monkeypatch.setattr(check, "installed_models", lambda: tags)
+    monkeypatch.setattr(check, "server_info", lambda model: READY)
     monkeypatch.setattr(check, "oversized_prompt", lambda model, messages: checked.append(model.model))
     return check.main([]), set(checked)
 
@@ -43,6 +44,13 @@ def test_lists_only_pulled_models_and_checks_the_picks(monkeypatch, capsys):
     assert pick(monkeypatch, "2") == (0, {"qwen3:8b"})
     out = capsys.readouterr().out
     assert "qwen3:1.7b" in out and "qwen3:14b" not in out
+
+
+def test_a_pulled_model_not_yet_added_can_be_checked(monkeypatch, capsys):
+    before = (check.ROOT / "models.yaml").read_bytes()
+    assert pick(monkeypatch, "all", pulled=("llama9:3b",)) == (0, {"llama9:3b"})
+    assert "new" in capsys.readouterr().out
+    assert (check.ROOT / "models.yaml").read_bytes() == before
 
 
 def test_all_means_every_pulled_model(monkeypatch):
@@ -54,5 +62,15 @@ def test_enter_quits_without_checking(monkeypatch):
 
 
 def test_says_so_when_nothing_is_pulled(monkeypatch):
-    with pytest.raises(SystemExit, match="not pulled"):
+    with pytest.raises(SystemExit, match="no models are pulled"):
         pick(monkeypatch, "all", pulled=())
+
+
+def test_says_so_when_ollama_cannot_be_reached(monkeypatch):
+    def down():
+        raise check.httpx2.ConnectError("refused")
+
+    monkeypatch.setattr(check.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(check, "installed_models", down)
+    with pytest.raises(SystemExit, match="serve.py"):
+        check.main([])
