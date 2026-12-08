@@ -9,6 +9,7 @@ const versionsOf = (family) => unique(data.setups.filter((setup) => setup.family
 // A row is everything about a setup except its mode.
 const rowKey = (setup) => JSON.stringify([setup.model, setup.hardware, setup.temperature]);
 // With results from several prompts, only the newest is shown unless another is chosen. "" means all.
+// Setups without a chat prompt (Jev) are always shown.
 const prompts = unique(data.setups.map((setup) => setup.prompt).filter(Boolean)).sort(natural);
 const newestPrompt = prompts.length > 1 ? prompts[prompts.length - 1] : "";
 const MODE_ORDER = ["viewport_only", "whole_page", "flagged"];
@@ -75,7 +76,7 @@ function el(name, props, ...children) {
 const onCompare = () => state.view === "compare" && !location.hash.startsWith("#case/");
 const inModes = (setup) => onCompare() || !state.modes.size || state.modes.has(setup.condition);
 const isPicked = (setup) => !state.picked.size || state.picked.has(rowKey(setup));
-const inPrompt = (setup) => !state.prompt || setup.prompt === state.prompt;
+const inPrompt = (setup) => !state.prompt || !setup.prompt || setup.prompt === state.prompt;
 const shownSetups = () => data.setups.filter((setup) => isPicked(setup) && inModes(setup) && inPrompt(setup))
   .sort(SORTS[state.sort].compare);
 const percent = (value) => (value === null ? "-" : `${Math.round(value * 100)}%`);

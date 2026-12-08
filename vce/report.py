@@ -110,6 +110,8 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
         group = groups[setup_id]
         correct = sum(tone(answer_of(r), expected) == "right" for r, _, expected in group.rows)
         family, version, size = model_parts(group.first.get("model") or row["model_key"])
+        # Jev has its own question wording, so the Prompt filter does not apply to it.
+        prompt = _plain(row["prompt_version"])
         setups.append({
             "id": setup_id,
             "label": names[setup_id],
@@ -119,7 +121,7 @@ def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) ->
             "version": version,
             "size": size,
             "hardware": _plain(row["hardware"]),
-            "prompt": _plain(row["prompt_version"]),
+            "prompt": None if str(prompt).startswith("jev_") else prompt,
             "temperature": _plain(row["temperature"]),
             "condition": row["context_condition"],
             "metrics": {name: _plain(row[name]) for name in METRICS},

@@ -99,6 +99,13 @@ def test_setups_carry_family_version_and_size(cases):
         assert (entry["family"], entry["version"], entry["size"]) == model_parts(entry["modelId"] or entry["model"])
 
 
+def test_jev_is_not_tied_to_a_chat_prompt(cases):
+    records = [record("k1", "command", "t_b", prompt_version="route_v2"),
+               record("k1", "command", "t_b", model_key="jev", prompt_version="jev_v1", method="jev_api")]
+    data = data_for(records, cases)
+    assert {s["model"]: s["prompt"] for s in data["setups"]} == {"m": "route_v2", "jev": None}
+
+
 def test_setups_carry_numeric_values(cases):
     records = [record("k1", "command", "t_b"), record("k2", "command", "t_a"),
                record("k3", "other", "none", latency_ms=300)]
