@@ -184,6 +184,14 @@ One case per line in `cases/cases.jsonl`. Each names a `screen`, a file in `case
 1. Add an entry to `models.yaml` with `provider: openrouter`, `base_url: https://openrouter.ai/api/v1` and `api_key_env: OPENROUTER_API_KEY`.
 2. Run `probe.py` and set `logprobs` from the result. If the reply is not valid, try `structured_output: false`. If reasoning is present, adjust `extra_body`.
 
+**Google Gemini:** put `GEMINI_API_KEY` in `.env`, then run:
+
+```bash
+python add_google.py
+```
+
+It lists the Gemini text models your key can use. Each one you pick is tried on one case with the least thinking it accepts, then added to `models.yaml`, and `run.py` shows it as hosted. You can also enter its input and output prices (USD per 1M tokens, from Google's pricing page) for the cost estimate; edit `models.yaml` when prices change. Latency includes network time, so do not compare it with local models, and thinking cannot be turned off on Gemini 3 and 4.
+
 A prompt too long for the context window must never be scored:
 
 - **Ollama** silently cuts it, so `run.py` runs nothing unless the window is at least 8192 (see below). `check.py` asks Ollama whether every screen's prompt fits; run it after adding screens, targets or a model, or changing the prompt. The window used is recorded in each run.
