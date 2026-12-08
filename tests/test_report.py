@@ -117,6 +117,7 @@ def test_setups_carry_numeric_values(cases):
         "forcedTarget": {"count": 1, "total": 1},
         "latencyP50": 100,
         "latencyP95": 280,
+        "costPerCall": None,
     }
 
 
@@ -181,3 +182,11 @@ def test_report_carries_the_cost(cases):
     prices = {run[0]["model_key"]: (0.30, 2.50)}
     data = build_data(run, cases, score(run, cases, prices)[0])
     assert data["setups"][0]["metrics"]["cost_usd"] == 0.55
+
+
+def test_report_carries_the_cost_per_call(cases):
+    runs = [record("k1", "command", "t_a", tokens_in=1_000_000, tokens_out=0),
+            record("k1", "command", "t_a", tokens_in=3_000_000, tokens_out=0, repeat=1)]
+    data = build_data(runs, cases, score(runs, cases, {"m": (0.5, 0)})[0])
+    assert data["setups"][0]["values"]["costPerCall"] == 1.0
+    assert data_for(runs, cases)["setups"][0]["values"]["costPerCall"] is None

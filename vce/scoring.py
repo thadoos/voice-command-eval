@@ -13,6 +13,7 @@ SUMMARY_COLUMNS = [
     *GROUP, "temperature", "prompt_version", "hardware", "scored", "errors", "stale", "missing", "repeats", "complete",
     "accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
     "stability", "latency_p50_ms", "latency_p95_ms", "cost_usd",
+    "cost_per_call_usd",
 ]
 BREAKDOWN_COLUMNS = [*GROUP, "dimension", "value", "accuracy"]
 FAILURE_COLUMNS = [*GROUP, "run_id", "case_id", "repeat", "utterance", "expected", "got", "raw_output"]
@@ -168,12 +169,13 @@ def buckets(rows: list[tuple[dict, Case, Expected]]) -> list[tuple[tuple[str, st
     return sorted(found.items())
 
 
-def _cost(records: list[dict], price: tuple[float, float] | None) -> float | None:
-    """USD for the tokens of these calls, at (input, output) prices per 1M tokens."""
-    if price is None or all(r.get("tokens_in") is None for r in records):
-        return None
-    total = sum((r.get("tokens_in") or 0) * price[0] + (r.get("tokens_out") or 0) * price[1] for r in records)
-    return round(total / 1e6, 4)
+def _costs(records: list[dict], price: tuple[float, float] | None) -> dict:
+    """USD for the tokens of these calls, in total and per call, at (input, output) prices per 1M tokens."""
+    counted = sum(r.get("tokens_in") is not None for r in records)
+    if price is None or not counted:
+        return {"cost_usd": None, "cost_per_call_usd": None}
+    total = sum((r.get("tokens_in") or 0) * price[0] + (r.get("tokens_out") or 0) * price[1] for r in records) / 1e6
+    return {"cost_usd": round(total, 4), "cost_per_call_usd": round(total / counted, 10)}
 
 
 def score(records: list[dict], cases: list[Case],
@@ -199,7 +201,7 @@ def score(records: list[dict], cases: list[Case],
             "repeats": str(low) if low == high else f"{low}-{high}",
             # Only a complete setup can be compared fairly with another.
             "complete": not (group.failed or group.stale) and set(per_case) == case_ids and low == high,
-        } | _summarise(rows) | {"cost_usd": _cost(group.records, (prices or {}).get(head["model_key"]))})
+        } | _summarise(rows) | _costs(group.records, (prices or {}).get(head["model_key"])))
         breakdown += [head | {"dimension": d, "value": v, "accuracy": _share(flags)}
                       for (d, v), flags in buckets(rows)]
 

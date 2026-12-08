@@ -96,7 +96,8 @@ def _values(rows: list, summary_row: pd.Series) -> dict:
     shares = {key: {"count": sum(flags[name]), "total": len(flags[name])} if flags[name] else None
               for key, name in SHARES.items()}
     return shares | {"latencyP50": _plain(summary_row["latency_p50_ms"]),
-                     "latencyP95": _plain(summary_row["latency_p95_ms"])}
+                     "latencyP95": _plain(summary_row["latency_p95_ms"]),
+                     "costPerCall": _plain(summary_row["cost_per_call_usd"])}
 
 
 def build_data(records: list[dict], cases: list[Case], summary: pd.DataFrame) -> dict:

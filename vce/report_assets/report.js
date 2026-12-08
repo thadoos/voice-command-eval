@@ -31,7 +31,7 @@ const SORTS = {
 // machine and context: Compare's choices, null meaning the default.
 const state = { view: data.setups.length ? "compare" : "results", prompt: newestPrompt, filter: "all", tag: "", sort: "model", picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
   scroll: 0, boxes: {}, full: false, pageScroll: 0,
-  machine: null, context: null, column: "accuracy", descending: true, measure: "accuracy", grouping: "tag" };
+  machine: null, context: null, column: "accuracy", descending: true, measure: "accuracy", grouping: "tag", costUnit: "run" };
 
 const TONES = {
   right: { cell: "good", status: "ok", name: "Right", note: "correct" },
@@ -667,29 +667,65 @@ function placeLabels(points) {
   });
 }
 
-function scatter(entries) {
-  const timed = entries.filter(({ setup }) => setup.values.latencyP50 !== null && setup.values.accuracy !== null);
-  if (!timed.length) return el("p", { class: "empty-state" }, "No latency was measured for these setups.");
-  const latencies = timed.map(({ setup }) => Math.max(setup.values.latencyP50, 1));
-  const steps = Array.from({ length: 8 }, (_, power) => [1, 2, 5].map((factor) => factor * 10 ** power)).flat();
-  const low = [...steps].reverse().find((step) => step <= Math.min(...latencies) / 1.1) ?? 1;
-  const high = steps.find((step) => step >= Math.max(...latencies) * 1.1);
-  const placeX = (ms) => PLOT.left + (Math.log(ms / low) / Math.log(high / low)) * (plotRight - PLOT.left);
-  const yAxis = accuracyAxis(timed.map(({ setup }) => measure(setup, "accuracy")));
-  const points = timed.map(({ setup, label }) => ({ setup, label, x: placeX(Math.max(setup.values.latencyP50, 1)),
+// The 1, 2 and 5 of each of `count` powers of ten, from 10^first.
+const logSteps = (first, count) => Array.from({ length: count }, (_, i) => [1, 2, 5].map((factor) => factor * 10 ** (first + i))).flat();
+
+// Accuracy against a positive value on a log x axis.
+function logScatter(entries, { name, title, steps, value, tickText, tooltip }) {
+  const values = entries.map(({ setup }) => value(setup));
+  const low = [...steps].reverse().find((step) => step <= Math.min(...values) / 1.1) ?? steps[0];
+  const high = steps.find((step) => step >= Math.max(...values) * 1.1);
+  const placeX = (at) => PLOT.left + (Math.log(at / low) / Math.log(high / low)) * (plotRight - PLOT.left);
+  const yAxis = accuracyAxis(entries.map(({ setup }) => measure(setup, "accuracy")));
+  const points = entries.map(({ setup, label }) => ({ setup, label, x: placeX(value(setup)),
     y: placeY(measure(setup, "accuracy"), yAxis) }));
   const labelled = placeLabels(points);
-  return chart("Accuracy vs latency",
-    { title: "Typical (p50) latency, ms, log scale", ticks: steps.filter((step) => step >= low && step <= high).map((step) => [placeX(step), String(step)]) },
+  return chart(name,
+    { title, ticks: steps.filter((step) => step >= low && step <= high).map((step) => [placeX(step), tickText(step)]) },
     { title: "Accuracy, %", ticks: yAxis.ticks.map((tick) => [placeY(tick, yAxis), String(tick)]) },
     [
       ...labelled.filter(({ point, spot }) => Math.abs(spot.y - point.y) > 14)
         .map(({ point, spot }) => svg("line", { class: "chart-leader", x1: point.x, y1: point.y, x2: spot.x, y2: spot.y })),
-      ...points.map(({ setup, label, x, y }) => mark(setup.version, x, y,
-        `${label}: ${measureText(setup, "accuracy")} correct, p50 ${measureText(setup, "latencyP50")}`)),
+      ...points.map(({ setup, label, x, y }) => mark(setup.version, x, y, tooltip(setup, label))),
       ...labelled.map(({ point, spot }) => svg("text", { class: "chart-label", x: spot.x, y: spot.y + 4,
         "text-anchor": spot.side > 0 ? "start" : "end" }, point.label)),
     ]);
+}
+
+function scatter(entries) {
+  const timed = entries.filter(({ setup }) => setup.values.latencyP50 !== null && setup.values.accuracy !== null);
+  if (!timed.length) return el("p", { class: "empty-state" }, "No latency was measured for these setups.");
+  return logScatter(timed, {
+    name: "Accuracy vs latency",
+    title: "Typical (p50) latency, ms, log scale",
+    steps: logSteps(0, 8),
+    value: (setup) => Math.max(setup.values.latencyP50, 1),
+    tickText: String,
+    tooltip: (setup, label) => `${label}: ${measureText(setup, "accuracy")} correct, p50 ${measureText(setup, "latencyP50")}`,
+  });
+}
+
+function costChart(entries) {
+  const priced = entries.filter(({ setup }) => setup.values.costPerCall !== null && setup.values.costPerCall > 0
+    && setup.values.accuracy !== null);
+  if (!priced.length) return [el("p", { class: "empty-state" }, "No prices are set for these setups.")];
+  // A run is one pass over every case.
+  const perRun = (setup) => setup.values.costPerCall * data.cases.length;
+  const dollars = (value) => `$${Number(value.toPrecision(2))}`;
+  const unpriced = entries.filter(({ setup }) => setup.hardware === null && setup.values.costPerCall === null);
+  return [
+    el("div", { class: "compare-filter" },
+      choice("costUnit", "Cost", [["run", `Per run (all ${data.cases.length} cases)`], ["call", "Per call"]], state.costUnit)),
+    logScatter(priced, {
+      name: "Accuracy vs cost",
+      title: `Estimated cost per ${state.costUnit}, USD, log scale`,
+      steps: logSteps(-8, 16),
+      value: state.costUnit === "run" ? perRun : (setup) => setup.values.costPerCall,
+      tickText: (step) => `$${Number(step.toPrecision(1))}`,
+      tooltip: (setup, label) => `${label}: ${measureText(setup, "accuracy")} correct, ${dollars(perRun(setup))} per run, ${dollars(setup.values.costPerCall)} per call`,
+    }),
+    unpriced.length > 0 && el("p", { class: "muted" }, `No price set, so not shown: ${unpriced.map(({ label }) => label).join(", ")}.`),
+  ];
 }
 
 // "1.7b" is 1.7 and "e4b" is 4, in billions of parameters.
@@ -789,6 +825,7 @@ function compareView() {
   const heading = (text) => el("h3", { class: "section-title" }, text);
   return [filterBar(),
     heading("Accuracy vs latency"), scatter(entries),
+    heading("Accuracy vs cost"), costChart(entries),
     heading("Scores"), scoreTable(entries),
     heading("By model size"), sizeChart(entries),
     heading("By case group"), heatmap(entries)];
