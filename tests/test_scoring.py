@@ -94,6 +94,52 @@ def test_tone(answer, expected, wanted):
     assert tone(answer, Expected(route=expected[0], target=expected[1])) == wanted
 
 
+def score_one(case_dict, expected, answer):
+    case = Case(**case_dict(targets=[{"id": "t_a", "name": "A"}],
+                            expected={"route": expected[0], "target": expected[1]}))
+    summary, _, failures = score([record("x1", *answer)], [case])
+    return summary.iloc[0], failures
+
+
+@pytest.mark.parametrize("expected,answer", [
+    (("command", "none"), ("other", "none")),
+    (("other", "none"), ("command", "none")),
+])
+def test_no_action_answers_are_the_same(case_dict, expected, answer):
+    row, failures = score_one(case_dict, expected, answer)
+    assert row["accuracy"] == "1/1 (100.0%)"
+    assert failures.empty
+    assert tone(answer, Expected(route=expected[0], target=expected[1])) == "right"
+
+
+def test_command_none_for_other_is_not_a_false_activation(case_dict):
+    row, _ = score_one(case_dict, ("other", "none"), ("command", "none"))
+    assert row["false_activation"] == "0/1 (0.0%)"
+
+
+def test_command_ambiguous_for_other_is_still_a_false_activation(case_dict):
+    row, _ = score_one(case_dict, ("other", "none"), ("command", "ambiguous"))
+    assert (row["accuracy"], row["false_activation"]) == ("0/1 (0.0%)", "1/1 (100.0%)")
+
+
+def test_other_for_a_real_target_is_still_missed(case_dict):
+    row, failures = score_one(case_dict, ("command", "t_a"), ("other", "none"))
+    assert (row["accuracy"], row["missed_command"]) == ("0/1 (0.0%)", "1/1 (100.0%)")
+    assert len(failures) == 1
+
+
+def test_other_with_a_real_target_for_command_none_is_wrong(case_dict):
+    row, failures = score_one(case_dict, ("command", "none"), ("other", "t_a"))
+    assert row["accuracy"] == "0/1 (0.0%)"
+    assert len(failures) == 1
+
+
+@pytest.mark.parametrize("answer", [("other", "none"), ("other", "t_a")])
+def test_none_only_commands_cannot_be_missed(case_dict, answer):
+    row, _ = score_one(case_dict, ("command", "none"), answer)
+    assert row["missed_command"] == "n/a"
+
+
 def all_cases(**over):
     return [record(i, "other", "none", **over) for i in ("k1", "k2", "k3", "k4", "k5", "k6")]
 

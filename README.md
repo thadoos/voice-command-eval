@@ -154,10 +154,10 @@ A **setup** is one model run one way. "Best" is only given to a setup that has r
 
 | column | meaning | out of |
 | --- | --- | --- |
-| `accuracy` | right route and an accepted target | all scored |
+| `accuracy` | an accepted target and the right route (either route for `none`) | all scored |
 | `invalid` | reply did not follow the schema | all scored |
 | `false_activation` | ran a command when the person did not give one (the worse error) | expected `other` |
-| `missed_command` | ignored a command | expected `command` |
+| `missed_command` | ignored a command | expected `command`, except where only `none` is accepted |
 | `wrong_target` | knew it was a command, picked the wrong target | expected `command` |
 | `forced_target` | picked a target when the answer was `none` or `ambiguous` | those cases |
 | `stability` | same answer on every repeat | cases run 2+ times |

@@ -34,7 +34,9 @@ def answer_of(record: dict) -> tuple[str, str] | None:
 
 
 def _is_correct(answer, expected: Expected) -> bool:
-    return answer is not None and answer[0] == expected.route and answer[1] in expected.accepted()
+    # "none" means nothing runs under either route.
+    return (answer is not None and answer[1] in expected.accepted()
+            and (answer[0] == expected.route or answer[1] == "none"))
 
 
 def _kind(expected: Expected) -> str:
@@ -125,8 +127,9 @@ def share_flags(rows: list[tuple[dict, Case, Expected]]) -> dict[str, list[bool]
     return {
         "accuracy": [_is_correct(a, e) for a, e in judged],
         "invalid": [a is None for a, _ in judged],
-        "false_activation": [a is not None and a[0] == "command" for a in others],
-        "missed_command": [a is not None and a[0] == "other" for a, _ in commands],
+        "false_activation": [a is not None and a[0] == "command" and a[1] != "none" for a in others],
+        "missed_command": [a is not None and a[0] == "other" and not _is_correct(a, e)
+                           for a, e in commands if e.accepted() != {"none"}],
         "wrong_target": [a is not None and a[0] == "command" and a[1] not in e.accepted() for a, e in commands],
         "forced_target": [a is not None and a[1] not in SPECIAL_TARGETS for a in no_target],
     }
