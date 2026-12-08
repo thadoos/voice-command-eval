@@ -16,7 +16,7 @@ class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     key: str
-    provider: Literal["ollama", "openrouter", "gemini"]
+    provider: Literal["ollama", "openrouter", "gemini", "typesafe"]
     base_url: str
     model: str
     api_key_env: str | None = None
@@ -47,12 +47,14 @@ def load_models(path: Path) -> dict[str, ModelConfig]:
     return models
 
 
-def make_client(model: ModelConfig) -> openai.OpenAI:
+def make_client(model: ModelConfig) -> openai.OpenAI | httpx2.Client:
     api_key = "ollama"  # Ollama ignores it, but the client requires one.
     if model.api_key_env:
         api_key = os.environ.get(model.api_key_env)
         if not api_key:
             raise ValueError(f"{model.key}: set {model.api_key_env} in .env")
+    if model.provider == "typesafe":
+        return httpx2.Client(base_url=model.base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=120)
     # Retries are done by the adapter, so that backoff never counts as latency.
     return openai.OpenAI(base_url=model.base_url, api_key=api_key, max_retries=0, timeout=120)
 

@@ -25,6 +25,7 @@ class CallResult:
     tokens_out: int | None = None
     finish_reason: str | None = None
     logprobs_raw: list | None = None
+    probabilities: dict | None = None
     error: str | None = None
 
 
