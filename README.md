@@ -28,7 +28,7 @@ copy .env.example .env
 
 The machine is detected (for example `M3 Pro 18GB`, or the NVIDIA card). To name it yourself, use `--hardware` or `VCE_HARDWARE` in `.env`. API keys also go in `.env`, which is git-ignored.
 
-If you get a connection error, start the model server with `ollama serve`.
+If you get a connection error, start the model server with `serve.py` (see [Adding a model](#adding-a-model)).
 
 ## Commands
 
@@ -183,17 +183,13 @@ A prompt too long for the context window must never be scored:
 - **Ollama** silently cuts it, so each prompt is checked before the run and one that does not fit is logged as an error. The window actually used is recorded in each run. The largest screens need 8192, see below.
 - **Other providers:** set `context_length` (default 4096). A call that uses 90% or more of it is logged as an error.
 
-Start Ollama with the larger window. On macOS:
+Start Ollama with the larger window by quitting the Ollama app and running this in its own terminal (on Windows: `.venv\Scripts\python serve.py`). Leave it open while you run models; Ctrl+C stops it.
 
 ```bash
-OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+.venv/bin/python serve.py
 ```
 
-On Windows (PowerShell), quit the Ollama tray app first:
-
-```powershell
-$env:OLLAMA_CONTEXT_LENGTH=8192; ollama serve
-```
+It uses 8192; `--context-length` changes that. The setting lasts only while it runs. `ollama ps` shows the window in use.
 
 ## Confirmed so far
 
