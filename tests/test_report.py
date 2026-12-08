@@ -161,3 +161,9 @@ def test_overrides_are_in_words(case_dict):
     entry = data_for([], [case])["cases"][0]
     assert entry["screenId"] == "s1"
     assert entry["overrides"] == [{"condition": "viewport_only", "text": "No target", "sub": None}]
+
+
+def test_in_page_links_change_the_hash_themselves():
+    # A bare "#..." link leaves the page when the report is embedded in a preview.
+    script = (ASSETS / "report.js").read_text(encoding="utf-8")
+    assert script.count("href:") == 1

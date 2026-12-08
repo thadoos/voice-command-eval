@@ -414,6 +414,16 @@ function resultCell(result) {
     el("span", { class: "tile-tone" }, result.total > 1 ? `${tone.name}, ${result.right} of ${result.total} right` : tone.name)));
 }
 
+// In an embedded preview a bare "#..." link leaves the page, so the hash is set here instead.
+function hashLink(hash, attrs, ...children) {
+  return el("a", { ...attrs, href: `#${hash}`, onclick: (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    attrs.onclick?.();
+    location.hash = hash;
+  } }, ...children);
+}
+
 function openCase(id) {
   state.scroll = window.scrollY;
   location.hash = `case/${id}`;
@@ -430,7 +440,7 @@ function resultsTable(setups, cases) {
     el("tbody", null, cases.map((item) =>
       el("tr", { class: "compare-row", onclick: (event) => { if (!event.target.closest("a")) openCase(item.id); } },
         el("th", { scope: "row", class: "col-clip" },
-          el("a", { class: "clip-link", href: `#case/${item.id}`, onclick: () => { state.scroll = window.scrollY; } },
+          hashLink(`case/${item.id}`, { class: "clip-link", onclick: () => { state.scroll = window.scrollY; } },
             `"${item.utterance}"`),
           el("span", { class: "clip-duration" },
             `Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}`),
@@ -802,11 +812,11 @@ function caseView(item) {
   const position = data.cases.indexOf(item);
   const step = (offset, text) => {
     const other = data.cases[position + offset];
-    return other ? el("a", { class: "button", href: `#case/${other.id}` }, text) : el("span");
+    return other ? hashLink(`case/${other.id}`, { class: "button" }, text) : el("span");
   };
   return [
     el("div", { class: "page-intro" },
-      el("a", { class: "button button-text", href: "#" }, "← Back to comparison"),
+      hashLink("", { class: "button button-text" }, "← Back to comparison"),
       el("h2", { class: "page-title case-title", tabindex: "-1" }, `"${item.utterance}"`),
       el("p", { class: "page-sub" },
         `${item.id}, screen ${item.screenId || item.screen}. Expected: ${item.expected.text}${item.expected.sub ? ` (${item.expected.sub})` : ""}.`,
