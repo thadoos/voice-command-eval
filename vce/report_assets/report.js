@@ -48,6 +48,7 @@ const METRIC_ROWS = [
   ["stability", "Same answer on every repeat"],
   ["latency_p50_ms", "Typical time (ms)"],
   ["latency_p95_ms", "Slow time, 95th percentile (ms)"],
+  ["cost_usd", "Estimated cost, paid tier (USD)"],
   ["scored", "Replies scored"],
   ["errors", "Failed calls"],
   ["stale", "Out of date (case edited)"],

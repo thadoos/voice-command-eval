@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 from vce.cases import Case, Expected, input_hash
@@ -122,3 +123,19 @@ def test_breakdown_by_page_targets_and_noise(case_dict):
     breakdown = score([record("x1", "command", "t_x")], [case])[1]
     found = set(zip(breakdown["dimension"], breakdown["value"]))
     assert {("screen_size", "11-40"), ("noise", "stt-error")} <= found  # 11 page targets: h_ ids do not count
+
+
+def test_cost_counts_every_logged_call(cases):
+    used = {"tokens_in": 1_000_000, "tokens_out": 100_000}
+    run = [record("k1", "command", "t_a", **used), record("k2", error="cut", **used), record("k3", error="refused")]
+    assert score(run, cases, {"m": (0.30, 2.50)})[0].iloc[0]["cost_usd"] == 1.1
+
+
+@pytest.mark.parametrize("prices", [None, {"another": (1, 1)}])
+def test_cost_is_blank_without_a_price(cases, prices):
+    run = [record("k1", "command", "t_a", tokens_in=10, tokens_out=5)]
+    assert pd.isna(score(run, cases, prices)[0].iloc[0]["cost_usd"])
+
+
+def test_cost_is_blank_without_token_counts(cases):
+    assert pd.isna(score([record("k1", "command", "t_a")], cases, {"m": (1, 1)})[0].iloc[0]["cost_usd"])

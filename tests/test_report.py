@@ -167,3 +167,10 @@ def test_in_page_links_change_the_hash_themselves():
     # A bare "#..." link leaves the page when the report is embedded in a preview.
     script = (ASSETS / "report.js").read_text(encoding="utf-8")
     assert script.count("href:") == 1
+
+
+def test_report_carries_the_cost(cases):
+    run = [record("k1", "command", "t_a", tokens_in=1_000_000, tokens_out=100_000)]
+    prices = {run[0]["model_key"]: (0.30, 2.50)}
+    data = build_data(run, cases, score(run, cases, prices)[0])
+    assert data["setups"][0]["metrics"]["cost_usd"] == 0.55

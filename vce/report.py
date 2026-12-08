@@ -13,7 +13,8 @@ from vce.scoring import answer_of, buckets, labels, select, share_flags, tone
 
 ASSETS = Path(__file__).resolve().parent / "report_assets"
 METRICS = ("accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
-           "stability", "latency_p50_ms", "latency_p95_ms", "scored", "errors", "stale", "missing")
+           "stability", "latency_p50_ms", "latency_p95_ms", "scored", "errors", "stale", "missing",
+           "cost_usd")
 SHARES = {"accuracy": "accuracy", "falseActivation": "false_activation", "missedCommand": "missed_command",
           "wrongTarget": "wrong_target", "forcedTarget": "forced_target"}
 FONTS = (("Figtree Variable", "300 900", "figtree-latin-wght-normal.woff2"),

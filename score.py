@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from vce.cases import load_cases
+from vce.models import load_models
 from vce.records import read_all
 from vce.report import build_data, render_html
 from vce.scoring import labels, score
@@ -25,7 +26,10 @@ def main() -> None:
     if unknown:
         print(f"warning: ignoring records for cases not in {args.cases.name}: {', '.join(unknown)}")
 
-    summary, breakdown, failures = score(records, cases)
+    prices = {key: (model.input_price, model.output_price)
+              for key, model in load_models(ROOT / "models.yaml").items()
+              if None not in (model.input_price, model.output_price)}
+    summary, breakdown, failures = score(records, cases, prices)
     args.out.mkdir(parents=True, exist_ok=True)
     for name, table in (("summary", summary), ("breakdown", breakdown), ("failures", failures)):
         table.to_csv(args.out / f"{name}.csv", index=False, encoding="utf-8")

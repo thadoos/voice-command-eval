@@ -12,7 +12,7 @@ GROUP = ("setup", "model_key", "context_condition")
 SUMMARY_COLUMNS = [
     *GROUP, "temperature", "prompt_version", "hardware", "scored", "errors", "stale", "missing", "repeats", "complete",
     "accuracy", "invalid", "false_activation", "missed_command", "wrong_target", "forced_target",
-    "stability", "latency_p50_ms", "latency_p95_ms",
+    "stability", "latency_p50_ms", "latency_p95_ms", "cost_usd",
 ]
 BREAKDOWN_COLUMNS = [*GROUP, "dimension", "value", "accuracy"]
 FAILURE_COLUMNS = [*GROUP, "run_id", "case_id", "repeat", "utterance", "expected", "got", "raw_output"]
@@ -60,6 +60,7 @@ class Group:
     rows: list[tuple[dict, Case, Expected]]
     failed: dict[tuple[str, int], dict]  # slot -> its last failed record
     stale: set[tuple[str, int]]  # slots whose only results predate an edit to the case
+    records: list[dict]  # every logged call, including failed and superseded ones
 
 
 def select(records: list[dict], cases: list[Case]) -> list[Group]:
@@ -93,6 +94,7 @@ def select(records: list[dict], cases: list[Case]) -> list[Group]:
             rows=rows,
             failed=failed,
             stale=stale - set(latest) - set(failed),
+            records=members,
         ))
     return groups
 
@@ -165,7 +167,16 @@ def buckets(rows: list[tuple[dict, Case, Expected]]) -> list[tuple[tuple[str, st
     return sorted(found.items())
 
 
-def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def _cost(records: list[dict], price: tuple[float, float] | None) -> float | None:
+    """USD for the tokens of these calls, at (input, output) prices per 1M tokens."""
+    if price is None or all(r.get("tokens_in") is None for r in records):
+        return None
+    total = sum((r.get("tokens_in") or 0) * price[0] + (r.get("tokens_out") or 0) * price[1] for r in records)
+    return round(total / 1e6, 4)
+
+
+def score(records: list[dict], cases: list[Case],
+          prices: dict[str, tuple[float, float]] | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Summary, breakdown and failure tables, one block per setup."""
     case_ids = {case.id for case in cases}
     summary, breakdown, failures = [], [], []
@@ -187,7 +198,7 @@ def score(records: list[dict], cases: list[Case]) -> tuple[pd.DataFrame, pd.Data
             "repeats": str(low) if low == high else f"{low}-{high}",
             # Only a complete setup can be compared fairly with another.
             "complete": not (group.failed or group.stale) and set(per_case) == case_ids and low == high,
-        } | _summarise(rows))
+        } | _summarise(rows) | {"cost_usd": _cost(group.records, (prices or {}).get(head["model_key"]))})
         breakdown += [head | {"dimension": d, "value": v, "accuracy": _share(flags)}
                       for (d, v), flags in buckets(rows)]
 

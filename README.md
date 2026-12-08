@@ -164,6 +164,8 @@ A **setup** is one model run one way. "Best" is only given to a setup that has r
 
 One column per setup. `errors` are calls that failed, `stale` are results whose case has since been edited and not rerun, and neither is scored. `missing` are cases never attempted. Compare latency only within one machine.
 
+The estimated cost (`cost_usd`) is the paid-tier price of every logged call of a setup, at the prices in `models.yaml`, so reruns add up. Warm-up and set-up calls are not logged, and it is blank for models without prices.
+
 `results/failures.csv` lists every wrong answer. `results/breakdown.csv` splits accuracy by tag, screen type, screen size (page targets), noise, set, route and target kind.
 
 ## Cases
