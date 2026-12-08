@@ -26,3 +26,33 @@ def test_lists_what_does_not_fit(monkeypatch, capsys):
                                   {"server_version": "1", "model_digest": None}])
 def test_fails_when_nothing_could_be_checked(monkeypatch, info):
     assert run_check(monkeypatch, info=info) == 1
+
+
+def pick(monkeypatch, typed, pulled=("qwen3:1.7b", "qwen3:8b")):
+    """Run check.py with no --model at a terminal, with only `pulled` installed. Returns (exit, models checked)."""
+    checked = []
+    monkeypatch.setattr(check.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt: typed)
+    monkeypatch.setattr(check, "server_info",
+                        lambda model: READY | ({} if model.model in pulled else {"model_digest": None}))
+    monkeypatch.setattr(check, "oversized_prompt", lambda model, messages: checked.append(model.model))
+    return check.main([]), set(checked)
+
+
+def test_lists_only_pulled_models_and_checks_the_picks(monkeypatch, capsys):
+    assert pick(monkeypatch, "2") == (0, {"qwen3:8b"})
+    out = capsys.readouterr().out
+    assert "qwen3:1.7b" in out and "qwen3:14b" not in out
+
+
+def test_all_means_every_pulled_model(monkeypatch):
+    assert pick(monkeypatch, "all") == (0, {"qwen3:1.7b", "qwen3:8b"})
+
+
+def test_enter_quits_without_checking(monkeypatch):
+    assert pick(monkeypatch, "") == (0, set())
+
+
+def test_says_so_when_nothing_is_pulled(monkeypatch):
+    with pytest.raises(SystemExit, match="not pulled"):
+        pick(monkeypatch, "all", pulled=())

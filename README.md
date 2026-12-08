@@ -60,7 +60,7 @@ Or name them:
 .venv/bin/python run.py --model qwen3-1.7b-local --model qwen3-8b-local
 ```
 
-Check that every screen fits the context window (optional, no results are logged):
+Check that every screen fits the context window (optional, no results are logged). With no `--model`, you pick from the models you have pulled:
 
 ```bash
 .venv/bin/python check.py
