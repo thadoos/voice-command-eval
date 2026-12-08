@@ -36,3 +36,8 @@ def test_jev_calls_are_logged_and_reused(tmp_path, case_dict):
     record = list(read_records(path))[0]
     assert record["method"] == "jev_api" and record["probabilities"] == {"is_command": 0.1}
     assert pending_calls(JEV, cases, made, tmp_path, 1, "jev_v1") == []
+
+
+def test_temperature_does_not_split_jev_results():
+    made = setup_for(JEV, condition="whole_page", temperature=0.7, prompt_version="jev_v1", hardware=None, info={})
+    assert made["temperature"] == 0.0

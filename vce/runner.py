@@ -15,6 +15,7 @@ from vce.records import read_all, setup_of
 def setup_for(model: ModelConfig, *, condition: str, temperature: float, prompt_version: str,
               hardware: str | None, info: dict) -> dict:
     """The record fields shared by every call made this way (see records.SETUP_KEYS)."""
+    adapter = adapter_for(model)
     return {
         "model_key": model.key,
         "model": model.model,
@@ -24,8 +25,8 @@ def setup_for(model: ModelConfig, *, condition: str, temperature: float, prompt_
             "max_tokens": model.max_tokens,
             "extra_body": model.extra_body,
         },
-        "temperature": float(temperature),
-        "prompt_sha": adapter_for(model).prompt_sha(prompt_version),
+        "temperature": float(temperature) if adapter.takes_temperature else 0.0,
+        "prompt_sha": adapter.prompt_sha(prompt_version),
         "context_condition": condition,
         "hardware": hardware,
         "server_version": info.get("server_version"),
