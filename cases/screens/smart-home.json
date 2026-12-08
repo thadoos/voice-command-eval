@@ -1,0 +1,26 @@
+{
+  "screen_type": "dashboard",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_lounge_light", "name": "Lounge light", "in_viewport": true, "context": "switch"},
+    {"id": "t_bedroom_light", "name": "Bedroom light", "in_viewport": true, "context": "switch"},
+    {"id": "t_kitchen_light", "name": "Kitchen light", "in_viewport": true, "context": "switch"},
+    {"id": "t_all_off", "name": "All lights off", "in_viewport": true},
+    {"id": "t_warmer", "name": "+", "in_viewport": true, "context": "thermostat"},
+    {"id": "t_cooler", "name": "−", "in_viewport": true, "context": "thermostat"},
+    {"id": "t_water", "name": "Boost hot water", "in_viewport": true},
+    {"id": "t_lock", "name": "Lock front door", "in_viewport": true},
+    {"id": "t_unlock", "name": "Unlock front door", "in_viewport": true},
+    {"id": "t_camera", "name": "Doorbell camera", "in_viewport": true},
+    {"id": "t_blinds_open", "name": "Open", "in_viewport": true, "context": "lounge blinds"},
+    {"id": "t_blinds_close", "name": "Close", "in_viewport": true, "context": "lounge blinds"},
+    {"id": "t_alarm", "name": "Arm alarm", "in_viewport": true},
+    {"id": "t_night", "name": "Good night", "in_viewport": true, "context": "scene"},
+    {"id": "t_film", "name": "Film", "in_viewport": true, "context": "scene"},
+    {"id": "t_energy", "name": "Energy use today", "in_viewport": true},
+    {"id": "t_settings", "name": "Settings", "in_viewport": true},
+    {"id": "t_routines", "name": "Routines", "in_viewport": false},
+    {"id": "t_add_device", "name": "Add device", "in_viewport": false},
+    {"id": "t_history", "name": "Activity history", "in_viewport": false}
+  ]
+}

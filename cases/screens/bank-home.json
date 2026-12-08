@@ -1,0 +1,26 @@
+{
+  "screen_type": "banking",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_current", "name": "Current account", "in_viewport": true},
+    {"id": "t_savings", "name": "Savings account", "in_viewport": true},
+    {"id": "t_isa", "name": "Cash ISA", "in_viewport": true},
+    {"id": "t_pay", "name": "Pay someone", "in_viewport": true},
+    {"id": "t_transfer", "name": "Transfer between accounts", "in_viewport": true},
+    {"id": "t_standing", "name": "Standing orders", "in_viewport": true},
+    {"id": "t_debits", "name": "Direct Debits", "in_viewport": true},
+    {"id": "t_statements", "name": "Statements", "in_viewport": true},
+    {"id": "t_freeze", "name": "Freeze card", "in_viewport": true},
+    {"id": "t_lost", "name": "Report lost or stolen card", "in_viewport": true},
+    {"id": "t_pin", "name": "View PIN", "in_viewport": true},
+    {"id": "t_messages", "name": "Messages (3)", "in_viewport": true},
+    {"id": "t_profile", "name": "Profile", "in_viewport": true},
+    {"id": "t_logout", "name": "Log out", "in_viewport": true},
+    {"id": "t_help", "name": "Help", "in_viewport": true},
+    {"id": "t_tx_tesco_3", "name": "Tesco £23.40", "in_viewport": true, "context": "3 December"},
+    {"id": "t_tx_tesco_1", "name": "Tesco £8.10", "in_viewport": true, "context": "1 December"},
+    {"id": "t_tx_gas", "name": "British Gas £61.00", "in_viewport": false, "context": "28 November"},
+    {"id": "t_loans", "name": "Loans", "in_viewport": false},
+    {"id": "t_close", "name": "Close account", "in_viewport": false}
+  ]
+}

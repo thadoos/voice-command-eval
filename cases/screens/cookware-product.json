@@ -1,0 +1,28 @@
+{
+  "screen_type": "shop",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_home", "name": "Home", "in_viewport": true, "context": "header"},
+    {"id": "t_search", "name": "Search", "in_viewport": true},
+    {"id": "t_basket", "name": "Basket", "in_viewport": true, "context": "header"},
+    {"id": "t_account", "name": "Your account", "in_viewport": true},
+    {"id": "t_wishlist", "name": "Wish list", "in_viewport": true, "context": "header"},
+    {"id": "t_add_basket", "name": "Add to basket", "in_viewport": true},
+    {"id": "t_buy_now", "name": "Buy now", "in_viewport": true},
+    {"id": "t_add_wish", "name": "Add to wish list", "in_viewport": true},
+    {"id": "t_red", "name": "Red", "in_viewport": true, "context": "colour"},
+    {"id": "t_blue", "name": "Blue", "in_viewport": true, "context": "colour"},
+    {"id": "t_cm20", "name": "20 cm", "in_viewport": true, "context": "size"},
+    {"id": "t_cm24", "name": "24 cm", "in_viewport": true, "context": "size"},
+    {"id": "t_more_qty", "name": "+", "in_viewport": true, "context": "quantity"},
+    {"id": "t_less_qty", "name": "−", "in_viewport": true, "context": "quantity"},
+    {"id": "t_reviews", "name": "212 reviews", "in_viewport": true},
+    {"id": "t_photos", "name": "5 photos", "in_viewport": true},
+    {"id": "t_delivery", "name": "Delivery and returns", "in_viewport": true},
+    {"id": "t_helpful_joan", "name": "Helpful", "in_viewport": false, "context": "review by Joan"},
+    {"id": "t_helpful_mark", "name": "Helpful", "in_viewport": false, "context": "review by Mark"},
+    {"id": "t_report_mark", "name": "Report", "in_viewport": false, "context": "review by Mark"},
+    {"id": "t_next", "name": "Next", "in_viewport": false, "context": "reviews"},
+    {"id": "t_home_footer", "name": "Home", "in_viewport": false, "context": "footer"}
+  ]
+}

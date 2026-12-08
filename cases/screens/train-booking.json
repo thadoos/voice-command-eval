@@ -1,0 +1,26 @@
+{
+  "screen_type": "travel",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_from", "name": "From", "in_viewport": true, "context": "station"},
+    {"id": "t_to", "name": "To", "in_viewport": true, "context": "station"},
+    {"id": "t_swap", "name": "⇄", "in_viewport": true},
+    {"id": "t_out_date", "name": "Outbound date", "in_viewport": true},
+    {"id": "t_ret_date", "name": "Return date", "in_viewport": true},
+    {"id": "t_single", "name": "Single", "in_viewport": true, "context": "ticket type"},
+    {"id": "t_return", "name": "Return", "in_viewport": true, "context": "ticket type"},
+    {"id": "t_passengers", "name": "1 adult", "in_viewport": true},
+    {"id": "t_railcard", "name": "Add railcard", "in_viewport": true},
+    {"id": "t_search", "name": "Search trains", "in_viewport": true},
+    {"id": "t_tickets", "name": "My tickets", "in_viewport": true},
+    {"id": "t_account", "name": "My account", "in_viewport": true},
+    {"id": "t_live", "name": "Live departures", "in_viewport": true},
+    {"id": "t_assist", "name": "Passenger assistance", "in_viewport": true},
+    {"id": "t_seat", "name": "Seat preferences", "in_viewport": true},
+    {"id": "t_help", "name": "Help", "in_viewport": true},
+    {"id": "t_brighton", "name": "Cheap day returns to Brighton", "in_viewport": false, "context": "offer"},
+    {"id": "t_season", "name": "Season tickets", "in_viewport": false},
+    {"id": "t_refunds", "name": "Refunds", "in_viewport": false},
+    {"id": "t_contact", "name": "Contact us", "in_viewport": false}
+  ]
+}

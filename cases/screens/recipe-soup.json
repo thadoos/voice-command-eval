@@ -1,0 +1,26 @@
+{
+  "screen_type": "recipe",
+  "scroll_y": 0,
+  "targets": [
+    {"id": "t_home", "name": "Home", "in_viewport": true},
+    {"id": "t_search", "name": "Search recipes", "in_viewport": true},
+    {"id": "t_save", "name": "Save recipe", "in_viewport": true},
+    {"id": "t_print", "name": "Print", "in_viewport": true},
+    {"id": "t_more", "name": "+", "in_viewport": true, "context": "servings"},
+    {"id": "t_fewer", "name": "−", "in_viewport": true, "context": "servings"},
+    {"id": "t_metric", "name": "Metric", "in_viewport": true},
+    {"id": "t_cups", "name": "US cups", "in_viewport": true},
+    {"id": "t_jump", "name": "Jump to recipe", "in_viewport": true},
+    {"id": "t_cook", "name": "Cook mode", "in_viewport": true},
+    {"id": "t_rate", "name": "Rate this recipe", "in_viewport": true},
+    {"id": "t_video", "name": "Watch video", "in_viewport": true},
+    {"id": "t_ingredients", "name": "Ingredients", "in_viewport": true},
+    {"id": "t_method", "name": "Method", "in_viewport": true},
+    {"id": "t_timer25", "name": "Start 25 minute timer", "in_viewport": true},
+    {"id": "t_timer5", "name": "Start 5 minute timer", "in_viewport": true},
+    {"id": "t_soup", "name": "Slow cooker leek and potato soup", "in_viewport": false, "context": "you might also like"},
+    {"id": "t_bake", "name": "Leek and potato bake", "in_viewport": false, "context": "you might also like"},
+    {"id": "t_comments", "name": "48 comments", "in_viewport": false},
+    {"id": "t_newsletter", "name": "Sign up for weekly recipes", "in_viewport": false}
+  ]
+}
