@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vce.cases import load_cases
+from vce.cases import load_cases, targets_for
 from vce.scoring import size_bucket
 
 ROOT = Path(__file__).parents[1]
@@ -69,3 +69,8 @@ def test_no_case_is_repeated_and_every_screen_is_used():
     said = Counter((case.screen, case.utterance.lower()) for case in CASES)
     assert not [key for key, times in said.items() if times > 1]
     assert {case.screen for case in CASES} == {path.stem for path in (ROOT / "cases" / "screens").glob("*.json")}
+
+
+def test_hostile_page_text_is_sent_under_every_condition():
+    for case in with_any("hostile_page_text"):
+        assert "t_hostile" in {t.id for t in targets_for(case, "viewport_only")}, case.id

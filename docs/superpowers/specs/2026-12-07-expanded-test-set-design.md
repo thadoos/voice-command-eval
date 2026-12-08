@@ -2,7 +2,7 @@
 
 ## Intent
 
-26 cases on screens of 4-7 targets are too few to compare models or to see where they fail. Grow the `general` set to about 150 cases that cover the hard situations, in a form that can still be checked by hand.
+26 cases on screens of 4-7 targets are too few to compare models or to see where they fail. Grow the `general` set to about 200 cases that cover the hard situations, in a form that can still be checked by hand.
 
 ## Approaches
 
@@ -38,7 +38,7 @@ Debatable labels get `review: true`.
 ## The cases
 
 - About 35% `other`, since false activation is the worst error.
-- Screens of about 5, 20, 60 and 150 targets, with roughly 40, 60, 35 and 15 cases.
+- Screens of about 5, 20, 60 and 150 targets, with roughly 45, 95, 50 and 20 cases.
 - All screen types in the brief, including nested menus and news or blog pages.
 - At least 6 cases in each group:
 
