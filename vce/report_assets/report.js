@@ -15,6 +15,8 @@ const newestPrompt = prompts.length > 1 ? prompts[prompts.length - 1] : "";
 const MODE_ORDER = ["viewport_only", "whole_page", "flagged"];
 const modeRank = (mode) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
 const modes = unique(data.setups.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
+// Only flagged is shown at first, when there are such results. [] means all.
+const defaultModes = modes.includes("flagged") ? ["flagged"] : [];
 // A size with no number sorts last. Infinity - Infinity is NaN, which falls through to the next comparison.
 const parameters = (setup) => parseFloat(setup.size.match(/[\d.]+/)?.[0] ?? "Infinity");
 const byModel = (a, b) => a.family.localeCompare(b.family) || natural(a.version, b.version)
@@ -29,7 +31,7 @@ const SORTS = {
 };
 // picked: row keys to show, none meaning all. modes: likewise. boxes: each wide table's [left, top] scroll.
 // machine and context: Compare's choices, null meaning the default.
-const state = { view: data.setups.length ? "compare" : "results", prompt: newestPrompt, filter: "all", tag: "", sort: "model", picked: new Set(), modes: new Set(), family: families[0], version: versionsOf(families[0])[0],
+const state = { view: data.setups.length ? "compare" : "results", prompt: newestPrompt, filter: "all", tag: "", sort: "model", picked: new Set(), modes: new Set(defaultModes), family: families[0], version: versionsOf(families[0])[0],
   scroll: 0, boxes: {}, full: false, pageScroll: 0,
   machine: null, context: null, column: "accuracy", descending: true, measure: "accuracy", grouping: "tag", costUnit: "run" };
 
@@ -239,12 +241,14 @@ function modeToggles() {
       } }, modeLabel(mode))));
 }
 
+const modesChanged = () => state.modes.size !== defaultModes.length || !defaultModes.every((mode) => state.modes.has(mode));
+
 // withCases: the case filter and tag apply to what is on screen.
 function filterControls(withCases) {
   const many = data.setups.length > 1;
   const compare = onCompare();
   const selection = compare && compareSelection();
-  const filtering = state.picked.size > 0 || (!compare && state.modes.size > 0) || state.prompt !== newestPrompt;
+  const filtering = state.picked.size > 0 || (!compare && modesChanged()) || state.prompt !== newestPrompt;
   const clearable = filtering || (withCases && (state.filter !== "all" || state.tag !== ""));
   // With one setup there is no "Filter models" button to return focus to.
   const refocus = () => (many ? ".filter-open" : state.full ? ".full-exit" : 'input[name="filter"]:checked');
@@ -267,7 +271,7 @@ function filterControls(withCases) {
       onclick: () => {
         state.picked.clear();
         state.prompt = newestPrompt;
-        if (!compare) state.modes.clear();
+        if (!compare) state.modes = new Set(defaultModes);
         state.filter = "all";
         state.tag = "";
         render(refocus());
