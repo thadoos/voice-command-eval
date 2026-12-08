@@ -139,3 +139,8 @@ def test_cost_is_blank_without_a_price(cases, prices):
 
 def test_cost_is_blank_without_token_counts(cases):
     assert pd.isna(score([record("k1", "command", "t_a")], cases, {"m": (1, 1)})[0].iloc[0]["cost_usd"])
+
+
+def test_labels_call_a_missing_machine_hosted(cases):
+    run = [record("k1", "command", "t_a"), record("k1", "command", "t_a", hardware=None)]
+    assert sorted(labels(score(run, cases)[0])) == ["m, h", "m, hosted"]

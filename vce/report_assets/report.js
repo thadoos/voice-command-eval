@@ -166,7 +166,7 @@ const modeLabel = (mode) => (mode[0].toUpperCase() + mode.slice(1)).replaceAll("
 function setupParts(setup) {
   const size = setup.size === "default" ? "" : /^e?[\d.]+b$/i.test(setup.size) ? setup.size.toUpperCase() : setup.size;
   return { name: [setup.version[0].toUpperCase() + setup.version.slice(1), size].filter(Boolean).join(" "),
-    mode: modeLabel(setup.condition), machine: setup.hardware ?? "Unknown machine", detail: rowDetails(setup) };
+    mode: modeLabel(setup.condition), machine: setup.hardware ?? "Hosted", detail: rowDetails(setup) };
 }
 
 // Setups that would otherwise read identically also show their label.
@@ -200,7 +200,7 @@ function pickRow({ key, setups, name, details }) {
 function sizeGroup(size, setups) {
   const rows = unique(setups.map(rowKey)).map((key) => {
     const own = setups.filter((setup) => rowKey(setup) === key);
-    return { key, setups: own, model: own[0].model, name: own[0].hardware ?? "Unknown machine", details: rowDetails(own[0], false) };
+    return { key, setups: own, model: own[0].model, name: own[0].hardware ?? "Hosted", details: rowDetails(own[0], false) };
   });
   const reads = (row) => JSON.stringify([row.name, row.details]);
   const clashes = rows.filter((row) => rows.some((other) => other !== row && reads(other) === reads(row)));
@@ -258,7 +258,7 @@ function filterControls(withCases) {
       el("select", { id: "sort", onchange: (event) => { state.sort = event.target.value; render("#sort"); } },
         Object.entries(SORTS).map(([value, { name }]) => el("option", { value, selected: value === state.sort }, name)))),
     compare && selection.setups.length > 0 && [
-      choice("machine", "Machine", selection.machines.map((machine) => [machine, machine]), selection.machine),
+      selection.machines.length > 0 && choice("machine", "Machine", selection.machines.map((machine) => [machine, machine]), selection.machine),
       choice("context", "Context", selection.contexts.map((context) => [context, modeLabel(context)]), selection.context)],
     filtering && el("p", { class: "compare-filter-hint" },
       `Showing ${(compare ? selection : { setups: shownSetups() }).setups.length} of ${data.setups.length} setups`),
@@ -523,7 +523,7 @@ function metricsView() {
     tables];
 }
 
-// Compare: one machine and one context at a time.
+// Compare: one machine and context at a time, with hosted models (no machine) shown beside every machine.
 // [value key, column heading, chart option]
 const MEASURES = [
   ["accuracy", "Correct", "Accuracy"],
@@ -554,11 +554,10 @@ function compareSelection() {
   const contexts = unique(filtered.map((setup) => setup.condition)).sort((a, b) => modeRank(a) - modeRank(b));
   const context = contexts.includes(state.context) ? state.context : contexts.includes("whole_page") ? "whole_page" : contexts[0];
   const inContext = filtered.filter((setup) => setup.condition === context);
-  const machineOf = (setup) => setup.hardware ?? "Unknown machine";
-  const machines = unique(inContext.map(machineOf)).sort(natural);
-  const tally = (machine) => inContext.filter((setup) => machineOf(setup) === machine).length;
+  const machines = unique(inContext.flatMap((setup) => setup.hardware ?? [])).sort(natural);
+  const tally = (machine) => inContext.filter((setup) => setup.hardware === machine).length;
   const machine = machines.includes(state.machine) ? state.machine : [...machines].sort((a, b) => tally(b) - tally(a))[0];
-  return { contexts, context, machines, machine, setups: inContext.filter((setup) => machineOf(setup) === machine) };
+  return { contexts, context, machines, machine, setups: inContext.filter((setup) => setup.hardware === null || setup.hardware === machine) };
 }
 
 // Each setup with its label and its line in the size chart. Prompt and temperature appear only where a model repeats.

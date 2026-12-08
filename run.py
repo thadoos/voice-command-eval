@@ -80,20 +80,20 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=ROOT / "cases" / "cases.jsonl")
     args = parser.parse_args()
     args.hardware = args.hardware or os.environ.get("VCE_HARDWARE") or detect_hardware()
-    if not args.hardware:
-        parser.error("could not detect this machine: give --hardware or set VCE_HARDWARE in .env")
-    print(f"hardware: {args.hardware}")
+    if args.hardware:
+        print(f"hardware: {args.hardware}")
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
     if not args.model and not sys.stdin.isatty():
         parser.error("give --model: there is no terminal to pick from")
 
-    slug = re.sub(r"[^A-Za-z0-9]+", "-", args.hardware).strip("-")
-    run_id = f"{datetime.now():%Y-%m-%dT%H-%M-%S}_{slug}"
+    started = f"{datetime.now():%Y-%m-%dT%H-%M-%S}"
 
     cases = load_cases(args.cases, ROOT / "cases" / "host_commands.json")
     system_prompt = load_prompt(args.prompt)
     keys = args.model or pick_models(models, cases[0], system_prompt, ROOT / "models.yaml")
+    if not args.hardware and any(not models[key].hosted for key in keys):
+        parser.error("could not detect this machine: give --hardware or set VCE_HARDWARE in .env")
     chosen = [(models[key], make_client(models[key])) for key in keys]
     runs_dir = ROOT / "runs"
     conditions = CONDITIONS if args.condition == "all" else (args.condition,)
@@ -104,10 +104,14 @@ def main() -> None:
         if reason:
             print(f"{model.key}: {reason}")
             continue
+        # A hosted model does not run on this machine, so its results are not tied to one.
+        hardware = None if model.hosted else args.hardware
+        slug = "hosted" if model.hosted else re.sub(r"[^A-Za-z0-9]+", "-", hardware).strip("-")
+        run_id = f"{started}_{slug}"
         for condition in conditions:
             label = f"{model.key} ({condition})" if len(conditions) > 1 else model.key
             setup = setup_for(model, condition=condition, temperature=args.temperature,
-                              prompt_version=args.prompt, hardware=args.hardware, info=info)
+                              prompt_version=args.prompt, hardware=hardware, info=info)
             calls = pending_calls(model, cases, setup, runs_dir, args.repeats, args.prompt, args.fresh)
             if not calls:
                 print(f"{label}: nothing new to run")

@@ -101,6 +101,7 @@ def select(records: list[dict], cases: list[Case]) -> list[Group]:
 
 def labels(summary: pd.DataFrame) -> list[str]:
     """A short name per setup: the model, plus whatever tells its setups apart."""
+    summary = summary.fillna({"hardware": "hosted"})
     names = []
     for _, row in summary.iterrows():
         same_model = summary[summary["model_key"] == row["model_key"]]

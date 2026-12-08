@@ -12,7 +12,7 @@ from vce.records import read_all, setup_of
 
 
 def setup_for(model: ModelConfig, *, condition: str, temperature: float, prompt_version: str,
-              hardware: str, info: dict) -> dict:
+              hardware: str | None, info: dict) -> dict:
     """The record fields shared by every call made this way (see records.SETUP_KEYS)."""
     return {
         "model_key": model.key,

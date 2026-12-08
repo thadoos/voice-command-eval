@@ -1,5 +1,7 @@
 import sys
 
+import pytest
+
 import run
 from vce.adapters import CallResult
 
@@ -41,3 +43,17 @@ def test_a_small_context_window_runs_nothing(monkeypatch, capsys):
     run.main()
     out = capsys.readouterr().out
     assert logged == [] and "4096" in out and "serve.py" in out
+
+
+@pytest.mark.parametrize("hardware", ["test", None])
+def test_hosted_runs_have_no_machine(monkeypatch, hardware):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("VCE_HARDWARE", raising=False)
+    monkeypatch.setattr(run, "load_dotenv", lambda *args: None)
+    monkeypatch.setattr(run, "detect_hardware", lambda: hardware)
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "gemini-3.8-flash", "--fresh"])
+    monkeypatch.setattr(run, "openai_chat", lambda *args: CallResult(latency_ms=1))
+    seen = []
+    monkeypatch.setattr(run, "run_calls", lambda *args, **kwargs: seen.append(kwargs) or run.ROOT / "runs" / "x.jsonl")
+    run.main()
+    assert seen[0]["setup"]["hardware"] is None and seen[0]["run_id"].endswith("_hosted")

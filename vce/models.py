@@ -31,6 +31,10 @@ class ModelConfig(BaseModel):
     input_price: float | None = Field(default=None, ge=0)  # USD per 1M tokens
     output_price: float | None = Field(default=None, ge=0)
 
+    @property
+    def hosted(self) -> bool:
+        return self.provider != "ollama"
+
 
 def load_models(path: Path) -> dict[str, ModelConfig]:
     rows = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
