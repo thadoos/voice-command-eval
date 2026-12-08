@@ -97,3 +97,57 @@
   logprobs: true
   extra_body:
     reasoning_effort: none
+- key: gemini-3.5-flash
+  provider: gemini
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  model: gemini-3.5-flash
+  api_key_env: GEMINI_API_KEY
+  tier: hosted
+  runs_on: hosted
+  logprobs: false
+  context_length: 32768
+  max_tokens: 2048
+  extra_body:
+    reasoning_effort: none
+- key: gemini-3.5-flash-lite
+  provider: gemini
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  model: gemini-3.5-flash-lite
+  api_key_env: GEMINI_API_KEY
+  tier: hosted
+  runs_on: hosted
+  logprobs: false
+  context_length: 32768
+  max_tokens: 2048
+  extra_body:
+    reasoning_effort: minimal
+  input_price: 0.3
+  output_price: 2.5
+- key: gemini-3.8-flash
+  provider: gemini
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  model: gemini-3.8-flash
+  api_key_env: GEMINI_API_KEY
+  tier: hosted
+  runs_on: hosted
+  logprobs: false
+  context_length: 32768
+  max_tokens: 2048
+  extra_body:
+    reasoning_effort: none
+  input_price: 0.75
+  output_price: 3.75
+- key: gemini-4-hydrogen
+  provider: gemini
+  base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  model: gemini-4-hydrogen
+  api_key_env: GEMINI_API_KEY
+  tier: hosted
+  runs_on: hosted
+  logprobs: false
+  context_length: 32768
+  max_tokens: 2048
+  extra_body:
+    reasoning_effort: none
+  input_price: 1.5
+  output_price: 7.5
