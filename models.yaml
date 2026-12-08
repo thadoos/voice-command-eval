@@ -151,3 +151,21 @@
     reasoning_effort: none
   input_price: 1.5
   output_price: 7.5
+- key: qwen3.5-35b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3.5:35b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
+- key: qwen3.5-27b-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen3.5:27b
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
