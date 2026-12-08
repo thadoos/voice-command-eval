@@ -80,3 +80,11 @@ def test_small_or_unknown_window_says_to_use_serve(length):
 def test_large_window_or_hosted_model_is_fine():
     assert window_too_small(OLLAMA, {"context_length": 8192}) is None
     assert window_too_small(REMOTE, {}) is None
+
+
+def test_gemini_entry_with_prices():
+    config = ModelConfig(key="g", provider="gemini", base_url="x", model="gemini-x", tier="hosted",
+                         runs_on="hosted", input_price=0.3, output_price=2.5)
+    assert (config.input_price, config.output_price) == (0.3, 2.5)
+    with pytest.raises(ValueError):
+        ModelConfig(**config.model_dump() | {"input_price": -1})

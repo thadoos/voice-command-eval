@@ -7,7 +7,7 @@ from typing import Literal
 import httpx2
 import openai
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 MIN_CONTEXT = 8192  # the largest screens do not fit Ollama's 4096 default
 
@@ -16,7 +16,7 @@ class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     key: str
-    provider: Literal["ollama", "openrouter"]
+    provider: Literal["ollama", "openrouter", "gemini"]
     base_url: str
     model: str
     api_key_env: str | None = None
@@ -28,6 +28,8 @@ class ModelConfig(BaseModel):
     context_length: int = 4096
     max_tokens: int = 256
     extra_body: dict = {}
+    input_price: float | None = Field(default=None, ge=0)  # USD per 1M tokens
+    output_price: float | None = Field(default=None, ge=0)
 
 
 def load_models(path: Path) -> dict[str, ModelConfig]:

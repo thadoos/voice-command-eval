@@ -2,8 +2,9 @@ from types import SimpleNamespace
 
 import httpx2
 import openai
+import pytest
 
-from vce.adapters import openai_chat
+from vce.adapters import _read_response, openai_chat
 from vce.cases import Case
 from vce.models import ModelConfig
 
@@ -93,3 +94,14 @@ def test_malformed_response_does_not_raise(case_dict):
     response.choices[0].message = None
     result, _ = call(Fake(response), case_dict)
     assert result.error and not result.valid
+
+
+@pytest.mark.parametrize("total,out", [(500, 400), (None, 20)])
+def test_tokens_out_counts_thinking(total, out):
+    choice = SimpleNamespace(message=SimpleNamespace(content='{"route":"other","target":"none"}'),
+                             finish_reason="stop", logprobs=None)
+    usage = SimpleNamespace(prompt_tokens=100, completion_tokens=20, total_tokens=total)
+    model = ModelConfig(key="g", provider="gemini", base_url="x", model="gemini-x", tier="hosted",
+                        runs_on="hosted", context_length=32768)
+    result = _read_response(SimpleNamespace(choices=[choice], usage=usage), model, ["t_settings"], 5)
+    assert (result.tokens_in, result.tokens_out) == (100, out)

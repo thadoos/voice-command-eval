@@ -88,6 +88,8 @@ def _read_response(response, model: ModelConfig, target_ids: list[str], latency_
     choice, usage = response.choices[0], response.usage
     raw = choice.message.content
     parsed = parse_reply(raw, target_ids)
+    # Total minus prompt, because thinking is billed as output but may be left out of completion_tokens.
+    total = getattr(usage, "total_tokens", None)
     result = CallResult(
         raw_output=raw,
         reasoning=getattr(choice.message, "reasoning", None),
@@ -95,7 +97,7 @@ def _read_response(response, model: ModelConfig, target_ids: list[str], latency_
         valid=parsed is not None,
         latency_ms=latency_ms,
         tokens_in=usage.prompt_tokens if usage else None,
-        tokens_out=usage.completion_tokens if usage else None,
+        tokens_out=(total - usage.prompt_tokens if total else usage.completion_tokens) if usage else None,
         finish_reason=choice.finish_reason,
         logprobs_raw=[t.model_dump() for t in choice.logprobs.content or []] if choice.logprobs else None,
     )
