@@ -64,11 +64,12 @@ def test_hosted_runs_have_no_machine(monkeypatch, hardware):
     assert seen[0]["setup"]["hardware"] is None and seen[0]["run_id"].endswith("_hosted")
 
 
-def test_jev_keeps_its_own_design_beside_a_chat_model(monkeypatch):
+@pytest.mark.parametrize("flags, design", [([], "jev_v1"), (["--jev-prompt", "jev_v2"], "jev_v2")])
+def test_jev_keeps_its_own_design_beside_a_chat_model(monkeypatch, flags, design):
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
     monkeypatch.setattr(run, "load_dotenv", lambda *args: None)
     monkeypatch.setattr(sys, "argv", ["run.py", "--model", "qwen3-8b-local", "--model", "jev-1.14",
-                                      "--hardware", "test", "--fresh", "--prompt", "route_v1"])
+                                      "--hardware", "test", "--fresh", "--prompt", "route_v1", *flags])
     monkeypatch.setattr(run, "server_info",
                         lambda model: {"server_version": "1", "model_digest": "d", "context_length": 8192})
     stub_call(monkeypatch, lambda *args: CallResult(latency_ms=1))
@@ -80,7 +81,14 @@ def test_jev_keeps_its_own_design_beside_a_chat_model(monkeypatch):
 
     monkeypatch.setattr(run, "run_calls", record)
     run.main()
-    assert seen == {"qwen3-8b-local": "route_v1", "jev-1.14": "jev_v1"}
+    assert seen == {"qwen3-8b-local": "route_v1", "jev-1.14": design}
+
+
+@pytest.mark.parametrize("flag", ["--prompt", "--jev-prompt"])
+def test_an_unknown_wording_stops_the_run(monkeypatch, flag):
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "qwen3-8b-local", "--hardware", "test", flag, "nope"])
+    with pytest.raises(FileNotFoundError):
+        run.main()
 
 
 def test_runs_are_flagged_unless_told_otherwise(monkeypatch):

@@ -24,6 +24,6 @@ def adapter_for(model: ModelConfig) -> Adapter:
     return JEV if model.provider == "typesafe" else CHAT
 
 
-def prompt_version_for(model: ModelConfig, chat_prompt: str) -> str:
-    """The wording to use: --prompt names a chat prompt, and Jev has its own."""
-    return jev.DEFAULT_DESIGN if model.provider == "typesafe" else chat_prompt
+def prompt_version_for(model: ModelConfig, chat_prompt: str, jev_design: str = jev.DEFAULT_DESIGN) -> str:
+    """The wording to use: --prompt names a chat prompt, and --jev-prompt Jev's question design."""
+    return jev_design if model.provider == "typesafe" else chat_prompt

@@ -3,6 +3,7 @@ from vce.cases import Case
 from vce.jev import design_sha
 from vce.models import ModelConfig
 from vce.prompt import Parsed
+from vce.providers import prompt_version_for
 from vce.records import read_records
 from vce.runner import pending_calls, run_calls, setup_for
 
@@ -36,6 +37,16 @@ def test_jev_calls_are_logged_and_reused(tmp_path, case_dict):
     record = list(read_records(path))[0]
     assert record["method"] == "jev_api" and record["probabilities"] == {"is_command": 0.1}
     assert pending_calls(JEV, cases, made, tmp_path, 1, "jev_v1") == []
+
+
+def test_each_kind_of_model_takes_its_own_wording():
+    assert prompt_version_for(JEV, "route_v1") == "jev_v1"
+    assert prompt_version_for(JEV, "route_v1", "jev_v2") == "jev_v2"
+    assert prompt_version_for(CHAT, "route_v1", "jev_v2") == "route_v1"
+
+
+def test_jev_designs_do_not_share_results():
+    assert setup(JEV, "jev_v1")["prompt_sha"] != setup(JEV, "jev_v2")["prompt_sha"]
 
 
 def test_temperature_does_not_split_jev_results():

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from vce.cases import CONDITIONS, load_cases
 from vce.hardware import detect_hardware
+from vce.jev import DEFAULT_DESIGN, load_design
 from vce.models import load_models, make_client, server_info, unavailable, window_too_small
 from vce.picker import append_model, installed_models, menu, new_config, parse_selection, set_up
 from vce.prompt import DEFAULT_PROMPT, load_prompt
@@ -77,6 +78,8 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--fresh", action="store_true", help="call everything again, ignoring earlier results")
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
+    parser.add_argument("--jev-prompt", default=DEFAULT_DESIGN,
+                        help="Jev's question design (default: %(default)s); chat models use --prompt")
     parser.add_argument("--cases", type=Path, default=ROOT / "cases" / "cases.jsonl")
     args = parser.parse_args()
     args.hardware = args.hardware or os.environ.get("VCE_HARDWARE") or detect_hardware()
@@ -91,6 +94,7 @@ def main() -> None:
 
     cases = load_cases(args.cases, ROOT / "cases" / "host_commands.json")
     system_prompt = load_prompt(args.prompt)
+    load_design(args.jev_prompt)  # a wrong name fails here, before any model is run
     keys = args.model or pick_models(models, cases[0], system_prompt, ROOT / "models.yaml")
     if not args.hardware and any(not models[key].hosted for key in keys):
         parser.error("could not detect this machine: give --hardware or set VCE_HARDWARE in .env")
@@ -105,7 +109,7 @@ def main() -> None:
             print(f"{model.key}: {reason}")
             continue
         adapter = adapter_for(model)
-        version = prompt_version_for(model, args.prompt)
+        version = prompt_version_for(model, args.prompt, args.jev_prompt)
         prompt = adapter.load_prompt(version)
         # A hosted model does not run on this machine, so its results are not tied to one.
         hardware = None if model.hosted else args.hardware

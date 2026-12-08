@@ -95,6 +95,7 @@ Run the tests:
 | `--temperature` | 0 |
 | `--fresh` | off |
 | `--prompt` | `route_v2` |
+| `--jev-prompt` | `jev_v1` (Jev only) |
 | `--cases` | `cases/cases.jsonl` |
 
 `--condition` sets which targets the model is sent. The browser commands are always sent, and each condition is its own setup with its own column in the report. `all` runs the three below in turn.
@@ -200,7 +201,12 @@ It lists the Gemini text models your key can use. Each one you pick is tried on 
 python run.py --model jev-1.14
 ```
 
-Jev is a classifier, not a chat model, so it gets two questions instead of a prompt: "is this a command?" and a choice of target (the sent ids, `none` or `ambiguous`). Their wording is in `prompts/jev_v1.json` and follows `route_v2`; `--prompt` does not apply to it. It counts as a command only above 0.5, otherwise the target is `none`. The logged confidence is our own estimate (`P(command) x P(target)`, or `1 - P(command)`), and the raw probabilities are logged beside it. Input costs USD 0.042 per 1M tokens and output is free. Latency includes network time.
+Jev is a classifier, not a chat model, so it gets questions instead of a prompt; `--prompt` does not apply to it. The default design, `prompts/jev_v1.json`, asks:
+
+- `is_command`: is this a command? Only above 0.5 is it one, otherwise the target is `none`.
+- `target`: a choice of the sent ids, `none` or `ambiguous`.
+
+`--jev-prompt jev_v2` and `jev_v3` are experimental and did not beat v1 on the current cases. v2 asks `actionable`, `ambiguous` and `target` separately; v3 is the same with narrower `actionable` wording. The logged confidence is our own estimate (the product of the probabilities behind the answer, or 1 minus the first one for no command), and the raw probabilities are logged beside it. Input costs USD 0.042 per 1M tokens and output is free. Latency includes network time.
 
 A prompt too long for the context window must never be scored:
 

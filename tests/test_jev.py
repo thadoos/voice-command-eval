@@ -6,10 +6,12 @@ import pytest
 from vce.cases import Case
 from vce.jev import build_request, jev_api, load_design
 from vce.models import ModelConfig, make_client
+from vce.prompt import FLAGGED_RULE
 
 MODEL = ModelConfig(key="jev", provider="typesafe", base_url="https://api.typesafe.ai/v1", model="jev-1.14.0",
                     api_key_env="TYPESAFE_API_KEY", tier="hosted", runs_on="hosted", context_length=65536)
 DESIGN = load_design("jev_v1")
+V2 = load_design("jev_v2")
 
 
 def body(p_command=0.9, choice="t_settings", probabilities=None, tokens_in=100):
@@ -20,7 +22,15 @@ def body(p_command=0.9, choice="t_settings", probabilities=None, tokens_in=100):
             "usage": {"input_tokens": tokens_in, "output_tokens": 38}}
 
 
-def call(case_dict, *outcomes, condition="whole_page", **over):
+def body_v2(actionable=0.9, ambiguous=0.2, choice="t_settings"):
+    reply = body(choice=choice)
+    del reply["answers"]["is_command"]
+    reply["answers"]["actionable"] = {"type": "noul", "noul": actionable}
+    reply["answers"]["ambiguous"] = {"type": "noul", "noul": ambiguous}
+    return reply
+
+
+def call(case_dict, *outcomes, condition="whole_page", design=DESIGN, **over):
     """Each outcome is a JSON body, a (status, text) pair or an exception, used in turn."""
     left, sent, waits = list(outcomes), [], []
 
@@ -34,7 +44,7 @@ def call(case_dict, *outcomes, condition="whole_page", **over):
         return httpx2.Response(200, json=outcome)
 
     client = httpx2.Client(base_url=MODEL.base_url, transport=httpx2.MockTransport(handle))
-    result = jev_api(client, MODEL, DESIGN, Case(**case_dict(**over)), condition, 0.0, 0, sleep=waits.append)
+    result = jev_api(client, MODEL, design, Case(**case_dict(**over)), condition, 0.0, 0, sleep=waits.append)
     return result, sent, waits
 
 
@@ -113,6 +123,70 @@ def test_too_many_options_is_not_sent(case_dict):
 
 def test_possible_truncation_is_an_error(case_dict):
     result, _, _ = call(case_dict, body(tokens_in=60000))
+    assert "truncat" in result.error and not result.valid
+
+
+def test_v2_request_shape(case_dict):
+    _, sent, _ = call(case_dict, body_v2(), design=V2)
+    questions = json.loads(sent[0].content)["questions"]
+    assert list(questions) == ["actionable", "ambiguous", "target"]
+    for name in ("actionable", "ambiguous"):
+        assert questions[name] == {"type": "noul", **V2[name]}
+    assert questions["target"]["type"] == "choice"
+    assert list(questions["target"]["criteria"]) == ["t_settings", "none"]
+
+
+@pytest.mark.parametrize("condition", ["viewport_only", "whole_page", "flagged"])
+def test_v2_flagged_rule_placement(case_dict, condition):
+    questions = build_request(MODEL, V2, Case(**case_dict()), condition, 0.0, 0)["questions"]
+    ruled = [name for name, q in questions.items() if FLAGGED_RULE in q["instructions"]]
+    assert ruled == (["ambiguous", "target"] if condition == "flagged" else [])
+
+
+@pytest.mark.parametrize("actionable, ambiguous, route, target, confidence", [
+    (0.2, 0.9, "other", "none", 0.8),
+    (0.5, 0.9, "other", "none", 0.5),
+    (0.9, 0.7, "command", "ambiguous", 0.63),
+    (0.9, 0.2, "command", "t_settings", 0.9 * 0.8 * 0.8),
+    (0.9, 0.5, "command", "t_settings", 0.9 * 0.5 * 0.8),
+])
+def test_v2_mapping(case_dict, actionable, ambiguous, route, target, confidence):
+    result, _, _ = call(case_dict, body_v2(actionable, ambiguous), design=V2)
+    assert (result.parsed.route, result.parsed.target) == (route, target)
+    assert result.parsed.confidence == pytest.approx(confidence)
+    assert result.valid and result.error is None
+    assert result.probabilities == {"actionable": actionable, "ambiguous": ambiguous,
+                                    "target": {"t_settings": 0.8, "none": 0.2}}
+
+
+@pytest.mark.parametrize("choice", ["ambiguous", "t_made_up"])
+def test_v2_unoffered_choice_is_invalid_not_error(case_dict, choice):
+    result, _, _ = call(case_dict, body_v2(choice=choice), design=V2)
+    assert result.parsed is None and not result.valid and result.error is None
+
+
+@pytest.mark.parametrize("actionable", [0.9, 0.2])
+@pytest.mark.parametrize("answer", [None, {}, {"noul": None}])
+def test_v2_bad_ambiguous_answer_is_an_error(case_dict, actionable, answer):
+    reply = body_v2(actionable)
+    if answer is None:
+        del reply["answers"]["ambiguous"]
+    else:
+        reply["answers"]["ambiguous"] = answer
+    result, _, _ = call(case_dict, reply, design=V2)
+    assert "unreadable response" in result.error and result.parsed is None and not result.valid
+
+
+def test_v2_too_many_options_is_not_sent(case_dict):
+    targets = [{"id": f"t_{i}", "name": str(i), "in_viewport": True} for i in range(255)]
+    result, sent, _ = call(case_dict, design=V2, targets=targets, expected={"route": "command", "target": "t_0"})
+    assert "256 options" in result.error and sent == []
+
+
+def test_v2_possible_truncation_is_an_error(case_dict):
+    reply = body_v2()
+    reply["usage"]["input_tokens"] = 60000
+    result, _, _ = call(case_dict, reply, design=V2)
     assert "truncat" in result.error and not result.valid
 
 
