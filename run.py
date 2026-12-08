@@ -9,12 +9,12 @@ from pathlib import Path
 import httpx2
 from dotenv import load_dotenv
 
-from vce.adapters import openai_chat
 from vce.cases import CONDITIONS, load_cases
 from vce.hardware import detect_hardware
 from vce.models import load_models, make_client, server_info, unavailable, window_too_small
 from vce.picker import append_model, installed_models, menu, new_config, parse_selection, set_up
 from vce.prompt import DEFAULT_PROMPT, load_prompt
+from vce.providers import adapter_for, prompt_version_for
 from vce.runner import pending_calls, run_calls, setup_for
 
 ROOT = Path(__file__).resolve().parent
@@ -104,6 +104,9 @@ def main() -> None:
         if reason:
             print(f"{model.key}: {reason}")
             continue
+        adapter = adapter_for(model)
+        version = prompt_version_for(model, args.prompt)
+        prompt = adapter.load_prompt(version)
         # A hosted model does not run on this machine, so its results are not tied to one.
         hardware = None if model.hosted else args.hardware
         slug = "hosted" if model.hosted else re.sub(r"[^A-Za-z0-9]+", "-", hardware).strip("-")
@@ -111,8 +114,8 @@ def main() -> None:
         for condition in conditions:
             label = f"{model.key} ({condition})" if len(conditions) > 1 else model.key
             setup = setup_for(model, condition=condition, temperature=args.temperature,
-                              prompt_version=args.prompt, hardware=hardware, info=info)
-            calls = pending_calls(model, cases, setup, runs_dir, args.repeats, args.prompt, args.fresh)
+                              prompt_version=version, hardware=hardware, info=info)
+            calls = pending_calls(model, cases, setup, runs_dir, args.repeats, version, args.fresh)
             if not calls:
                 print(f"{label}: nothing new to run")
                 continue
@@ -121,8 +124,8 @@ def main() -> None:
             # Unlogged warm-up, so that loading the model does not count as latency. It uses a small case
             # other than the first to be logged, so that call does not find its own prompt cached.
             others = [case for case in cases if case.id != calls[0].case.id] or cases
-            warm_up = openai_chat(client, model, system_prompt, min(others, key=lambda c: len(c.targets)),
-                                  condition, args.temperature, 0)
+            warm_up = adapter.call(client, model, prompt, min(others, key=lambda c: len(c.targets)),
+                                   condition, args.temperature, 0)
             if warm_up.error and warm_up.latency_ms is None:  # no response at all: do not log a run of errors
                 print(f"{label}: not run, the endpoint failed: {warm_up.error}")
                 continue
@@ -133,7 +136,7 @@ def main() -> None:
                 continue
             path = run_calls(model, client, calls, setup=setup,
                              run_id=run_id if len(conditions) == 1 else f"{run_id}_{condition}",
-                             runs_dir=runs_dir, prompt_version=args.prompt, info=loaded)
+                             runs_dir=runs_dir, prompt_version=version, info=loaded)
             print(f"log: {path.relative_to(ROOT)}")
 
 

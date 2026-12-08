@@ -169,3 +169,14 @@
   logprobs: true
   extra_body:
     reasoning_effort: none
+- key: jev-1.14
+  provider: typesafe
+  base_url: https://api.typesafe.ai/v1
+  model: jev-1.14.0
+  api_key_env: TYPESAFE_API_KEY
+  tier: hosted
+  runs_on: hosted
+  logprobs: false
+  context_length: 65536
+  input_price: 0.042
+  output_price: 0

@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from vce.adapters import build_request, openai_chat, request_sha
+from vce.adapters import request_sha
 from vce.cases import Case, input_hash
 from vce.models import ModelConfig
-from vce.prompt import build_messages, load_prompt, prompt_sha
+from vce.prompt import build_messages
+from vce.providers import adapter_for
 from vce.records import read_all, setup_of
 
 
@@ -24,7 +25,7 @@ def setup_for(model: ModelConfig, *, condition: str, temperature: float, prompt_
             "extra_body": model.extra_body,
         },
         "temperature": float(temperature),
-        "prompt_sha": prompt_sha(prompt_version),
+        "prompt_sha": adapter_for(model).prompt_sha(prompt_version),
         "context_condition": condition,
         "hardware": hardware,
         "server_version": info.get("server_version"),
@@ -47,12 +48,13 @@ def pending_calls(model: ModelConfig, cases: list[Case], setup: dict, runs_dir: 
         done = {(r["case_id"], r["repeat"], r.get("request_sha"))
                 for r in read_all(Path(runs_dir).glob("*.jsonl"))
                 if r.get("error") is None and setup_of(r) == wanted}
-    system_prompt = load_prompt(prompt_version)
+    adapter = adapter_for(model)
+    system_prompt = adapter.load_prompt(prompt_version)
     condition = setup["context_condition"]
     pending = []
     for repeat in range(repeats):
         for case in cases:
-            request = build_request(model, system_prompt, case, condition, setup["temperature"], repeat)
+            request = adapter.build_request(model, system_prompt, case, condition, setup["temperature"], repeat)
             sha = request_sha(model, request)
             if (case.id, repeat, sha) not in done:
                 pending.append(Call(case, repeat, input_hash(case, condition), sha))
@@ -90,11 +92,13 @@ def blocked_cases(model: ModelConfig, cases: list[Case], system_prompt: str, con
 
 def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run_id: str,
               runs_dir: Path, prompt_version: str, info: dict,
-              call=openai_chat) -> Path | None:
+              call=None) -> Path | None:
     """Log the calls to a new file, runs_dir/<run_id>_<model key>.jsonl. Nothing to do, no file."""
     if not calls:
         return None
-    system_prompt = load_prompt(prompt_version)
+    adapter = adapter_for(model)
+    call = call or adapter.call
+    system_prompt = adapter.load_prompt(prompt_version)
     path = Path(runs_dir) / f"{run_id}_{model.key}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as file:
@@ -107,7 +111,7 @@ def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run
                 "run_id": run_id,
                 "case_id": case.id,
                 "quantisation": info.get("quantisation"),
-                "method": "openai_chat",
+                "method": adapter.method,
                 "repeat": repeat,
                 "seed": repeat,
                 "prompt_version": prompt_version,
@@ -123,7 +127,7 @@ def run_calls(model: ModelConfig, client, calls: list[Call], *, setup: dict, run
                 "valid": result.valid,
                 "finish_reason": result.finish_reason,
                 "logprobs_raw": result.logprobs_raw,
-                "probabilities": None,
+                "probabilities": result.probabilities,
                 "tokens_in": result.tokens_in,
                 "tokens_out": result.tokens_out,
                 "error": result.error,
