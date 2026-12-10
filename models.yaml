@@ -180,3 +180,12 @@
   context_length: 65536
   input_price: 0.042
   output_price: 0
+- key: qwen4-local
+  provider: ollama
+  base_url: http://localhost:11434/v1
+  model: qwen4:latest
+  tier: large
+  runs_on: desktop
+  logprobs: true
+  extra_body:
+    reasoning_effort: none
